@@ -3,7 +3,7 @@
 <img src=".github/assets/appicon.png" alt="OpenSpatial logo" width="128" align="left">
 
 <p><strong>Spatial Audio for Mac on any headphones.</strong></p>
-<p>OpenSpatial turns the headphones you already have, wired or wireless, into 7.1 surround with head tracking. It works with every app on your Mac: movies, games and music.</p>
+<p>OpenSpatial turns the headphones you already have, wired or wireless, into 7.1.4 surround with head tracking. It works with every app on your Mac: movies, games and music.</p>
 <p>
   <a href="https://github.com/dortanes/openspatial/releases/latest"><img src="https://img.shields.io/github/v/release/dortanes/openspatial?logo=github&amp;color=blue" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue.svg" alt="GPL-3.0 license"></a>
@@ -28,6 +28,7 @@
 ## Features
 
 - **Any headphones, any app.** Wired or wireless, over-ear or in-ear; browsers, players, games and music apps.
+- **Sound from above.** Four height speakers play the overhead sound of Dolby Atmos in Apple Music.
 - **Netflix in 5.1.** Netflix sends Safari only stereo. The Safari extension that comes with OpenSpatial gets the 5.1 track, from Atmos titles too.
 - **Native, top to bottom.** Written in Swift, with its own Core Audio driver and AI that runs on the Neural Engine through Core ML.
 - **Speakers that stay put.** With head tracking on, your Mac's camera follows your head, so the front stays in front.
@@ -73,6 +74,7 @@ Tips:
 - If the front isn't where your screen is, look at the screen and click **Center on current position** in **Settings → Head tracking**.
 - **Settings → Speakers** plays each speaker on its own, so you can check where it sits and set its level.
 - **3D view** in the menu bar panel shows the room live.
+- For Atmos in Apple Music, set **Dolby Atmos** to **Always On** in Apple Music's **Settings → Playback**.
 - For Windows games in 7.1, set **Channel layout** to **Windows** in **Settings → Speakers**. Then open the bottle's Wine configuration, go to **Audio**, select OpenSpatial under **Speaker configuration** and set **Speakers** to **7.1 Surround**. This needs Wine 11.7 or later and has been tested only with CrossOver Preview.
 
 ## Privacy
@@ -95,7 +97,7 @@ open app/build/OpenSpatial.app
 ## Credits
 
 - Audio driver: [BlackHole](https://github.com/ExistentialAudio/BlackHole) by Existential Audio, GPL-3.0.
-- Rooms: WDR Spatial Audio Impulse Response Compilation by TH Köln (P. Stade, B. Bernschütz, M. Rühl, 2012), and for No room the Neumann KU 100 far-field HRIRs by B. Bernschütz, TH Köln, both [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/), from the [SOFA database](https://sofacoustics.org/data/database/thk/); converted, equalized, re-aimed around the listener and shortened.
+- Rooms: WDR Spatial Audio Impulse Response Compilation by TH Köln (P. Stade, B. Bernschütz, M. Rühl, 2012), and for No room and the height speakers the Neumann KU 100 far-field HRIRs by B. Bernschütz, TH Köln, both [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/), from the [SOFA database](https://sofacoustics.org/data/database/thk/); converted, equalized, re-aimed around the listener and shortened.
 - AI surround model: [HT-Demucs](https://github.com/facebookresearch/demucs) by Meta Platforms, MIT.
 
 ## Community
