@@ -28,16 +28,17 @@
 ## Features
 
 - **Any headphones, any app.** Wired or wireless, over-ear or in-ear; browsers, players, games and music apps.
-- **Sound from above.** Four height speakers play the overhead sound of Dolby Atmos in Apple Music.
+- **Twelve channels, 7.1.4.** Apps see a 12-channel output: seven speakers around you, a subwoofer and four above. The ones above play the overhead sound of Dolby Atmos in Apple Music.
 - **Netflix in 5.1.** Netflix sends Safari only stereo. The Safari extension that comes with OpenSpatial gets the 5.1 track, from Atmos titles too.
 - **Native, top to bottom.** Written in Swift, with its own Core Audio driver and AI that runs on the Neural Engine through Core ML.
 - **Speakers that stay put.** With head tracking on, your Mac's camera follows your head, so the front stays in front.
-- **Surround from stereo.** Stereo spreads to every speaker around you, and 5.1 gets its missing back speakers.
+- **Surround from stereo.** Stereo spreads to every speaker, the four above you included, and 5.1 gets its missing back speakers.
 - **AI surround.** Pulls the voice out of stereo and puts it in front of you, the way a center speaker does in a cinema.
+- **Karaoke mode.** Takes the voice out of stereo music and leaves the rest playing.
 - **Hear with your ears.** Play a test sound that walks around you and pick, from nine heads, the one that places it right.
 - **Pick the room.** Two studio control rooms, a small and a large concert hall, or no room at all.
-- **Louder and even.** Boost quiet apps, even out loud and quiet scenes, and shape the tone.
-- **See the sound.** Watch the speakers play and where each sound comes from in a 3D view of the room.
+- **Clear voices, even loudness.** Voice Booster keeps speech above music and effects, and Stabilizer evens out whispers and explosions. You can also boost quiet apps and shape the tone.
+- **See the sound.** A live map in the menu bar panel shows which speakers are playing, and the 3D view shows them in the room.
 - **Works with Wine.** Windows games play in full 7.1.
 
 ## Screenshots
@@ -63,15 +64,16 @@ Get the latest version from [Releases](https://github.com/dortanes/openspatial/r
 
 1. Move OpenSpatial to Applications and open it. Its icon appears in the menu bar.
 2. On first launch, OpenSpatial installs its audio driver and asks for your password.
-3. Allow the microphone when macOS asks: it is how OpenSpatial hears your apps. Allow the camera if you want head tracking.
+3. Allow the microphone when macOS asks: it is how OpenSpatial hears your apps. macOS asks for the camera when you turn on head tracking.
 4. Click the menu bar icon, open **Settings**, and choose your headphones under **Sound → Output device**.
-5. Play anything. The menu bar panel shows what is playing and lets you turn spatial sound, AI surround and head tracking on and off.
+5. Play anything. The menu bar panel shows what is playing and lets you turn spatial sound, AI surround, karaoke mode and head tracking on and off.
 6. For Netflix in 5.1, click **Open in Safari** in **Settings → Sound**, turn on OpenSpatial, then allow it on netflix.com and reload the page.
 
 Tips:
 
 - Turn on **Open at login** in **Settings → General** to have OpenSpatial running after every restart.
 - **AI surround** delays stereo by 1, 1.5 or 2 seconds, chosen in Settings; a longer delay separates the voice more cleanly. Video players that read the device's latency, such as QuickTime and Safari, delay the picture to match. Turn it off for games and calls.
+- **Karaoke mode** works with stereo and needs **Fill empty speakers** and **AI surround** turned on in **Settings**.
 - If the front isn't where your screen is, look at the screen and click **Center on current position** in **Settings → Head tracking**.
 - **Settings → Speakers** plays each speaker on its own, so you can check where it sits and set its level.
 - **3D view** in the menu bar panel shows the room live.
