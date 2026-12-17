@@ -473,7 +473,7 @@ private struct HeadTrackingPane: View {
 
     var body: some View {
         Form {
-            if !model.cameraAllowed {
+            if model.cameraDenied {
                 Section {
                     Text("settings.tracking.noCamera").fixedSize(horizontal: false, vertical: true)
                     Button("permission.openSettings") { NSWorkspace.shared.open(Permission.camera.settings) }
@@ -487,7 +487,7 @@ private struct HeadTrackingPane: View {
                 }
                 Button("settings.tracking.center") { model.recenter() }
             }
-            .disabled(!model.cameraAllowed)
+            .disabled(model.cameraDenied)
             Section {
                 Picker(selection: $model.trackingRate) {
                     ForEach(HeadTracker.frameRates, id: \.self) { rate in
@@ -505,14 +505,14 @@ private struct HeadTrackingPane: View {
                     Text("settings.tracking.amplification.detail")
                 }
             }
-            .disabled(!model.cameraAllowed)
+            .disabled(model.cameraDenied)
         }
         .formStyle(.grouped)
         .navigationTitle(SettingsPane.headTracking.title)
     }
 
     private var camera: String {
-        if !model.cameraAllowed { return String(localized: "status.tracking.noCamera") }
+        if model.cameraDenied { return String(localized: "status.tracking.noCamera") }
         if !model.enabled { return String(localized: "settings.tracking.camera.appOff") }
         if !model.tracking { return String(localized: "status.tracking.off") }
         if let error = model.trackingError { return error }

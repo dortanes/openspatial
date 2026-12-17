@@ -4,7 +4,7 @@ import Foundation
 /// A setting missing from the saved value, such as one added in a later version, takes its default.
 struct Preferences: Codable {
     var enabled = true
-    var tracking = true
+    var tracking = false
     var roomReverb = 0.15
     var turnGain = 1.0
     /// Camera frames per second for head tracking, one of `HeadTracker.frameRates`.

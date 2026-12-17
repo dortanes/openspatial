@@ -117,8 +117,8 @@ final class Model: ObservableObject {
     @Published private(set) var trackingError: String?
     @Published private(set) var installingDriver = false
     @Published private(set) var driverError: String?
-    /// Without the camera the app runs with head tracking unavailable.
-    @Published private(set) var cameraAllowed = Permission.camera.isAllowed
+    /// Camera access refused: the app runs with head tracking unavailable.
+    @Published private(set) var cameraDenied = Permission.camera.isDenied
     /// What apps are playing, set only when it changes.
     @Published private(set) var inputLayout = InputLayout.silent
     /// Whether the camera sees a face, set only when it changes.
@@ -256,10 +256,8 @@ final class Model: ObservableObject {
                 Permission.microphone.explainAndQuit()
                 return
             }
-            let camera = await Permission.camera.request()
             guard let self else { return }
             microphoneAllowed = true
-            cameraAllowed = camera
             updateCapture()
             updateTracking()
         }
@@ -578,9 +576,17 @@ final class Model: ObservableObject {
         }
     }
 
-    /// The camera runs only while spatial rendering and head tracking are both on.
+    /// The camera runs only while spatial rendering and head tracking are both on;
+    /// macOS asks for camera access the first time both are.
     private func updateTracking() {
-        let on = cameraAllowed && enabled && tracking
+        let wanted = enabled && tracking
+        if wanted && !Permission.camera.isAllowed && !cameraDenied {
+            Task {
+                cameraDenied = !(await Permission.camera.request())
+                updateTracking()
+            }
+        }
+        let on = wanted && Permission.camera.isAllowed
         tracker.setRunning(on)
         if !on {
             faceFound = false

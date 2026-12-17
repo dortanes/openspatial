@@ -33,6 +33,11 @@ enum Permission: CaseIterable {
         AVCaptureDevice.authorizationStatus(for: mediaType) == .authorized
     }
 
+    /// The listener or a policy refused access; macOS won't ask again.
+    var isDenied: Bool {
+        [.denied, .restricted].contains(AVCaptureDevice.authorizationStatus(for: mediaType))
+    }
+
     private var mediaType: AVMediaType {
         switch self {
         case .microphone: .audio

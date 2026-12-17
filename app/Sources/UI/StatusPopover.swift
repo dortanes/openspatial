@@ -41,7 +41,7 @@ struct StatusPopover: View {
                         .toggleStyle(.switch)
                         .controlSize(.mini)
                         .labelsHidden()
-                        .disabled(!model.enabled || !model.cameraAllowed)
+                        .disabled(!model.enabled || model.cameraDenied)
                 }
             }
             if let notice {
@@ -116,7 +116,7 @@ struct StatusPopover: View {
     }
 
     private var tracking: String {
-        if !model.cameraAllowed { return String(localized: "status.tracking.noCamera") }
+        if model.cameraDenied { return String(localized: "status.tracking.noCamera") }
         if !model.enabled || !model.tracking { return String(localized: "status.tracking.off") }
         if let error = model.trackingError { return error }
         return model.faceFound ? String(localized: "status.tracking.following") : String(localized: "status.tracking.searching")
