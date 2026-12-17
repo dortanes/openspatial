@@ -179,6 +179,10 @@ extension SurroundChannel {
         case kAudioChannelLabel_RightSurroundDirect: self = .sideRight
         case kAudioChannelLabel_RearSurroundLeft: self = .backLeft
         case kAudioChannelLabel_RearSurroundRight: self = .backRight
+        case kAudioChannelLabel_LeftTopFront, kAudioChannelLabel_VerticalHeightLeft: self = .topFrontLeft
+        case kAudioChannelLabel_RightTopFront, kAudioChannelLabel_VerticalHeightRight: self = .topFrontRight
+        case kAudioChannelLabel_LeftTopRear, kAudioChannelLabel_TopBackLeft: self = .topBackLeft
+        case kAudioChannelLabel_RightTopRear, kAudioChannelLabel_TopBackRight: self = .topBackRight
         default: return nil
         }
     }
@@ -369,6 +373,9 @@ final class SystemCapture: BlockSource {
     private static let backRight = SurroundChannel.allCases.firstIndex(of: .backRight)!
     /// Blocks of sound behind with silent sides, about 2 s, before the input counts as 5.1.
     private static let fivePointOneAfter = 190
+    private static let heights = SurroundChannel.allCases.indices.filter { SurroundChannel.allCases[$0].isHeight }
+    /// Worker only: consecutive blocks with nothing on the height speakers.
+    private var emptyHeightBlocks = 0
     /// Worker only: consecutive blocks with sound behind and none on the sides.
     private var fivePointOneBlocks = 0
 
@@ -563,7 +570,7 @@ final class SystemCapture: BlockSource {
 
     private func meter(_ inputs: UnsafeMutablePointer<Float>, sources: Int, frames: Int) {
         // A fixed-size vector carries the block's peaks into the lock without allocating.
-        var block = SIMD8<Float>(repeating: 0)
+        var block = SIMD16<Float>(repeating: 0)
         for source in 0..<min(sources, block.scalarCount) {
             var peak: Float = 0
             vDSP_maxmgv(inputs + source * frames, 1, &peak, vDSP_Length(frames))
@@ -595,7 +602,7 @@ final class SystemCapture: BlockSource {
     }
 
     /// Tracks which speakers the input fills: stereo has nothing outside the front pair,
-    /// 5.1 has sound on the sides and none behind, 7.1 has both.
+    /// 5.1 has sound on the sides and none behind, 7.1 has both, 7.1.4 adds the height speakers.
     private func classify(_ inputs: UnsafeMutablePointer<Float>, sources: Int, frames: Int) {
         let fronts = max(peak(inputs, Self.frontLeft, frames: frames), peak(inputs, Self.frontRight, frames: frames))
         var others: Float = 0
@@ -604,7 +611,9 @@ final class SystemCapture: BlockSource {
         }
         let sides = max(peak(inputs, Self.sideLeft, frames: frames), peak(inputs, Self.sideRight, frames: frames))
         let backs = max(peak(inputs, Self.backLeft, frames: frames), peak(inputs, Self.backRight, frames: frames))
+        let heights = Self.heights.map { peak(inputs, $0, frames: frames) }.max() ?? 0
         silentBlocks = max(fronts, others) < Self.silence ? silentBlocks + 1 : 0
+        emptyHeightBlocks = heights < Self.silence ? emptyHeightBlocks + 1 : 0
         stereoBlocks = others < Self.silence ? stereoBlocks + 1 : 0
         if backs >= Self.silence {
             emptyBackBlocks = 0
@@ -614,6 +623,7 @@ final class SystemCapture: BlockSource {
         let current: InputLayout =
             if silentBlocks >= Self.emptyAfter { .silent }
             else if stereoBlocks >= Self.emptyAfter { .stereo }
+            else if emptyHeightBlocks < Self.emptyAfter { .sevenPointOnePointFour }
             else if emptyBackBlocks >= Self.emptyAfter { .fivePointOne }
             else { .sevenPointOne }
         layout.store(current.rawValue, ordering: .relaxed)

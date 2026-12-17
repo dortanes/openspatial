@@ -106,6 +106,7 @@ struct StatusPopover: View {
         case .stereo: model.fillSpeakers ? String(localized: "status.source.stereoSpread") : String(localized: "status.source.stereo")
         case .fivePointOne: model.fillSpeakers ? String(localized: "status.source.fivePointOneFilled") : String(localized: "status.source.fivePointOne")
         case .sevenPointOne: String(localized: "status.source.sevenPointOne")
+        case .sevenPointOnePointFour: String(localized: "status.source.sevenPointOnePointFour")
         }
     }
 

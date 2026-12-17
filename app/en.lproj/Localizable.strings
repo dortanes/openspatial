@@ -19,6 +19,7 @@
 "status.source.fivePointOne" = "5.1";
 "status.source.fivePointOneFilled" = "5.1, back speakers added";
 "status.source.sevenPointOne" = "7.1";
+"status.source.sevenPointOnePointFour" = "7.1.4";
 "status.tracking.off" = "Head tracking is off";
 "status.tracking.following" = "Following your head";
 "status.tracking.searching" = "Looking for your face";
@@ -100,6 +101,10 @@
 "speaker.sideLeft" = "Side left";
 "speaker.sideRight" = "Side right";
 "speaker.subwoofer" = "Subwoofer";
+"speaker.topFrontLeft" = "Top front left";
+"speaker.topFrontRight" = "Top front right";
+"speaker.topBackLeft" = "Top back left";
+"speaker.topBackRight" = "Top back right";
 "settings.speakers.level %+.1f" = "%+.1f dB";
 "settings.speakers.solo" = "S";
 "settings.speakers.solo.help" = "Play only this speaker";

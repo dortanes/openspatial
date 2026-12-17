@@ -426,9 +426,10 @@ final class StageScene: ObservableObject {
 
     private func buildSpeaker(_ channel: SurroundChannel) {
         let isSubwoofer = channel == .subwoofer
+        let elevation = Float((channel.isHeight ? SurroundChannel.heightElevation : 0) * .pi / 180)
         let position = isSubwoofer
             ? Self.direction(channel.azimuth) * (Self.radius + 0.4) + [0, 0.25, 0]
-            : Self.direction(channel.azimuth) * Self.radius + [0, Self.earHeight, 0]
+            : Self.direction(channel.azimuth) * Self.radius * cos(elevation) + [0, Self.earHeight + Self.radius * sin(elevation), 0]
         let size: SIMD3<Float> = isSubwoofer ? [0.5, 0.5, 0.5] : [0.25, 0.4, 0.25]
         let cabinet = ModelEntity(
             mesh: .generateBox(size: size, cornerRadius: 0.03),
@@ -441,7 +442,8 @@ final class StageScene: ObservableObject {
             // Just above the floor and its grid lines.
             subwooferFloor = [position.x, 0.004, position.z]
         }
-        cabinet.look(at: [0, position.y, 0], from: position, relativeTo: nil)
+        // A height speaker tilts down toward the ears; the others face them level.
+        cabinet.look(at: [0, isSubwoofer ? position.y : Self.earHeight, 0], from: position, relativeTo: nil)
         root.addChild(cabinet)
         // The cabinet's front faces the listener along its -z; the drivers stand out from it by their depth.
         let face: Float = isSubwoofer ? -0.25 : -0.125

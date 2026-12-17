@@ -34,10 +34,14 @@ final class SpatialAudio {
         let capture = self.capture
         let room = try? Room.standard.load()
         ringPositions = room?.ring.positions
+        // Without the height ring in the bundle, the height speakers play at ear level.
+        let heightRing = Bundle.main.resourceURL.flatMap { try? RoomResponses.load("height", from: $0) }.map { FilterBank(table: $0.ring) }
         speakers = room.map { room in
             BinauralPlayer(
                 room: room,
                 azimuths: SurroundChannel.allCases.map(\.azimuth),
+                isHeight: SurroundChannel.allCases.map(\.isHeight),
+                heightRing: heightRing,
                 source: capture,
                 downmix: SurroundChannel.allCases.map(\.stereoDownmix)
             )

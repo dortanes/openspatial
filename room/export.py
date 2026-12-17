@@ -4,7 +4,7 @@
 # ///
 """Export the rooms as 16-bit float response tables for the app.
 
-Usage: uv run room/export.py [room ...]   (all rooms when none is named)
+Usage: uv run room/export.py [room ...]   (all rooms when none is named; "height" is the height speakers' ring)
 
 Each room is one loudspeaker re-aimed around the head by head rotation, with source azimuths 0-359° clockwise
 from straight ahead; the room rotates with the source, so reflections are approximate. <room>_ring.f16 holds
@@ -46,6 +46,12 @@ ROOMS = {
 }
 # The same dummy head with no room: anechoic responses on the horizontal circle at 1° steps.
 FREE = "HRIR_CIRC360.sofa"
+# The same head on a 2° sphere, for the height speakers above the listener, which no room was measured with.
+SPHERE = "HRIR_FULL2DEG.sofa"
+# Elevation of the height speakers, as Dolby recommends for the top front and top rear pairs of 7.1.4.
+HEIGHT_ELEVATION = 45
+# Azimuths of the top front pair, whose responses set the height ring's loudness and tone.
+HEIGHT_PAIR = 45
 
 
 def load(path):
@@ -109,6 +115,25 @@ def free_ring():
     return ring, np.stack([ring[RING_SIZE - 30], ring[30]])
 
 
+def height_ring():
+    """Anechoic responses of the dummy head at every azimuth on the measured elevation nearest
+    HEIGHT_ELEVATION, and the top front pair."""
+    path = render.ROOT / "sofa" / SPHERE
+    render.fetch([path])
+    sofa = sofar.read_sofa(str(path), verbose=False)
+    assert int(np.asarray(sofa.Data_SamplingRate).ravel()[0]) == render.FS
+    irs = np.asarray(sofa.Data_IR, dtype=float)
+    positions = np.asarray(sofa.SourcePosition, dtype=float)
+    elevation = positions[np.argmin(np.abs(positions[:, 1] - HEIGHT_ELEVATION)), 1]
+    row = np.flatnonzero(np.isclose(positions[:, 1], elevation))
+    print("height ring at elevation", elevation, "with", row.size, "measured azimuths")
+    # SOFA azimuths run counterclockwise; the ring runs clockwise.
+    azimuths = positions[row, 0]
+    nearest = [row[int(np.argmin(np.abs((azimuths + a + 180) % 360 - 180)))] for a in range(RING_SIZE)]
+    ring = irs[nearest]
+    return ring, np.stack([ring[RING_SIZE - HEIGHT_PAIR], ring[HEIGHT_PAIR]])
+
+
 def equalize(ring, pair, seconds):
     """Flattens the pair's average power response, sets the pair to about unity loudness, trims the silence
     before the direct sound and cuts the response at `seconds` with a fade over its last 15 percent."""
@@ -151,8 +176,12 @@ def write(name, ring, folder):
 
 
 def main():
-    names = sys.argv[1:] or ["free", *ROOMS]
+    names = sys.argv[1:] or ["free", "height", *ROOMS]
     for name in names:
+        if name == "height":
+            ring, pair = height_ring()
+            write(name, equalize(ring, pair, None), BUNDLED)
+            continue
         if name == "free":
             ring, pair = free_ring()
             write(name, equalize(ring, pair, None), BUNDLED)

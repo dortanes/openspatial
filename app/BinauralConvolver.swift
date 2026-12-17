@@ -156,7 +156,8 @@ final class RoomFilters {
 
 /// Uniformly partitioned overlap-save convolution of several mono sources into two ears through one room.
 /// Each source reads the room's ring at its own position, then the tail nearest its loudspeaker; moving a
-/// source or changing the room crossfades to the new responses over one block.
+/// source or changing the room crossfades to the new responses over one block. A height source takes its direct
+/// sound from the height ring instead, which no room was measured with, and the room's reflections at its azimuth.
 final class BinauralConvolver {
     static let blockSize = 512
     /// Partitions treated as direct sound and early reflections: the first 10.7 ms at 48 kHz.
@@ -170,6 +171,9 @@ final class BinauralConvolver {
     private let sources: Int
     /// Loudspeaker azimuth of each source, for picking its tail.
     private let azimuths: [Double]
+    /// Direct sound of the height sources, on the same ring positions as the room's ring.
+    private let heightRing: FilterBank?
+    private let isHeight: [Bool]
     private let fft = PackedFFT()
     /// Render thread only: the room in use and the tail of each source in it.
     private var room: RoomFilters
@@ -191,12 +195,16 @@ final class BinauralConvolver {
     private let lateGain = Atomic<UInt32>(Float(1).bitPattern)
     private var slot = 0
 
-    /// One source per loudspeaker azimuth, in degrees clockwise from ahead.
-    init(room: RoomFilters, azimuths: [Double]) {
+    /// One source per loudspeaker azimuth, in degrees clockwise from ahead. Sources marked in `isHeight` play their
+    /// direct sound through `heightRing`, which fits in the early partitions; without it they play at ear level.
+    init(room: RoomFilters, azimuths: [Double], isHeight: [Bool], heightRing: FilterBank?) {
         let block = BinauralConvolver.blockSize
-        precondition(room.partitions <= Self.capacity)
+        precondition(room.partitions <= Self.capacity && isHeight.count == azimuths.count)
+        precondition(heightRing.map { $0.positions == room.ring.positions && $0.partitions <= Self.earlyPartitions } ?? true)
         self.room = room
         self.azimuths = azimuths
+        self.isHeight = isHeight
+        self.heightRing = heightRing
         tails = azimuths.map(room.tail(nearest:))
         sources = azimuths.count
         inputRe = azimuths.map { _ in Self.zeroed(Self.capacity * block) }
@@ -318,7 +326,10 @@ final class BinauralConvolver {
                 let x = ((slot - p + Self.capacity) % Self.capacity) * bins
                 let early = p < Self.earlyPartitions
                 let bank: FilterBank, response: Int, partition: Int
-                if p < ring.partitions {
+                if early, isHeight[source], let heightRing {
+                    guard p < heightRing.partitions else { continue }
+                    (bank, response, partition) = (heightRing, positions[source], p)
+                } else if p < ring.partitions {
                     (bank, response, partition) = (ring, positions[source], p)
                 } else if let tailBank = room.tails {
                     (bank, response, partition) = (tailBank, tails[source], p - ring.partitions)
@@ -373,18 +384,25 @@ final class BinauralPlayer {
     private let block = BinauralConvolver.blockSize
     private let inputs, outLeft, outRight: UnsafeMutablePointer<Float>
     private var readIndex = BinauralConvolver.blockSize
-    /// Linear gain per source, for up to eight sources.
-    private let gains = OSAllocatedUnfairLock(initialState: SIMD8<Float>(repeating: 1))
+    /// Linear gain per source, for up to sixteen sources.
+    private let gains = OSAllocatedUnfairLock(initialState: SIMD16<Float>(repeating: 1))
     /// Render thread only: the gains in use, kept when the lock is busy.
-    private var appliedGains = SIMD8<Float>(repeating: 1)
+    private var appliedGains = SIMD16<Float>(repeating: 1)
     /// When set, sources fold down to plain stereo instead of the binaural rendering.
     private let bypass = Atomic<Bool>(false)
     private let downmixLeft, downmixRight: [Float]
 
     /// One source channel per loudspeaker azimuth, each folding into stereo with its `downmix` gains when bypassed.
-    init(room: RoomFilters, azimuths: [Double], source: BlockSource, downmix: [(left: Float, right: Float)]) {
+    init(
+        room: RoomFilters,
+        azimuths: [Double],
+        isHeight: [Bool],
+        heightRing: FilterBank?,
+        source: BlockSource,
+        downmix: [(left: Float, right: Float)]
+    ) {
         precondition(downmix.count == azimuths.count)
-        convolver = BinauralConvolver(room: room, azimuths: azimuths)
+        convolver = BinauralConvolver(room: room, azimuths: azimuths, isHeight: isHeight, heightRing: heightRing)
         self.source = source
         sources = azimuths.count
         downmixLeft = downmix.map(\.left)
@@ -428,7 +446,7 @@ final class BinauralPlayer {
 
     /// Sets a linear gain for each source in order; sources beyond the list keep unity gain.
     func setGains(_ values: [Float]) {
-        var next = SIMD8<Float>(repeating: 1)
+        var next = SIMD16<Float>(repeating: 1)
         for (source, gain) in values.prefix(next.scalarCount).enumerated() {
             next[source] = gain
         }
