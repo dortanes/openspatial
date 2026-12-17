@@ -49,7 +49,8 @@ struct SettingsView: View {
     @AppStorage("settingsPane") private var pane = SettingsPane.sound.rawValue
 
     var body: some View {
-        NavigationSplitView {
+        // The panes are reached only through the sidebar, so it stays open.
+        NavigationSplitView(columnVisibility: .constant(.all)) {
             List(selection: selection) {
                 ForEach(SettingsPane.groups, id: \.self) { group in
                     Section {
@@ -58,6 +59,7 @@ struct SettingsView: View {
                 }
             }
             .navigationSplitViewColumnWidth(min: 170, ideal: 190)
+            .toolbar(removing: .sidebarToggle)
         } detail: {
             switch SettingsPane(rawValue: pane) ?? .sound {
             case .general: GeneralPane()
