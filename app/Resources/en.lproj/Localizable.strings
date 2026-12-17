@@ -80,6 +80,10 @@
 "settings.sound.separate" = "AI surround";
 "settings.sound.separate.detail" = "Places the voice in the center speaker. Stereo plays late by the delay below.";
 "settings.sound.separate.delay" = "Delay";
+"popover.karaoke" = "Karaoke mode";
+"popover.karaoke.needsFill" = "Turn on Fill empty speakers in Settings";
+"popover.karaoke.needsSeparation" = "Turn on AI surround to use it";
+"popover.karaoke.stereoOnly" = "Works with stereo only";
 "settings.sound.separate.delay.detail" = "Longer separates the voice more cleanly. Video players that support it wait for the sound.";
 "separation.delay.short" = "1 s";
 "separation.delay.medium" = "1.5 s";

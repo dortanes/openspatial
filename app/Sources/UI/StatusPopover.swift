@@ -41,6 +41,25 @@ struct StatusPopover: View {
                         .disabled(!model.enabled || !model.fillSpeakers)
                 }
                 HStack {
+                    Label {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("popover.karaoke")
+                            if model.enabled, let karaokeBlocker {
+                                Text(karaokeBlocker).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    } icon: {
+                        Image(systemName: "music.mic").foregroundStyle(.secondary)
+                    }
+                    .opacity(karaokeAvailable ? 1 : 0.4)
+                    Spacer()
+                    Toggle("popover.karaoke", isOn: $model.karaoke)
+                        .toggleStyle(.switch)
+                        .controlSize(.mini)
+                        .labelsHidden()
+                        .disabled(!karaokeAvailable)
+                }
+                HStack {
                     status(tracking, symbol: "face.smiling")
                     Spacer()
                     Toggle("popover.tracking", isOn: $model.tracking)
@@ -123,6 +142,19 @@ struct StatusPopover: View {
     /// Whether the AI model is splitting what plays right now.
     private var separating: Bool {
         model.enabled && model.fillSpeakers && model.separation == .on && model.inputLayout == .stereo
+    }
+
+    private var karaokeAvailable: Bool {
+        model.enabled && karaokeBlocker == nil
+    }
+
+    /// What keeps karaoke from working while spatial sound is on, or nil: it removes the voice AI surround
+    /// separates, only from stereo.
+    private var karaokeBlocker: LocalizedStringKey? {
+        if !model.fillSpeakers { return "popover.karaoke.needsFill" }
+        if !model.separateStems { return "popover.karaoke.needsSeparation" }
+        if model.inputLayout != .stereo && model.inputLayout != .silent { return "popover.karaoke.stereoOnly" }
+        return nil
     }
 
     private var tracking: String {

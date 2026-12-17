@@ -337,6 +337,12 @@ final class SystemCapture: BlockSource {
     }
     private let filler = SpeakerFiller()
     private let fillEnabled = Atomic<Bool>(true)
+    private let karaoke = Atomic<Bool>(false)
+
+    /// Leaves the separated vocals out, so only the rest plays.
+    func setKaraoke(_ on: Bool) {
+        karaoke.store(on, ordering: .relaxed)
+    }
     /// The only speaker left playing, by `SurroundChannel` index, or -1 for all.
     private let solo = Atomic<Int>(-1)
 
@@ -562,7 +568,7 @@ final class SystemCapture: BlockSource {
         if fill, stereoBlocks >= Self.emptyAfter, let separator {
             // Separated stereo plays late, through silences too; the speakers stay quiet until it starts.
             if separator.process(planes + Self.frontLeft * block, planes + Self.frontRight * block) {
-                filler.spreadStems(planes, stems: separator.stems)
+                filler.spreadStems(planes, stems: separator.stems, vocals: !karaoke.load(ordering: .relaxed))
             } else {
                 planes.update(repeating: 0, count: sources * block)
             }

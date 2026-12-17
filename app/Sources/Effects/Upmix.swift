@@ -258,7 +258,8 @@ final class SpeakerFiller {
     /// Separated vocals and the rest in place of the stereo they came from. The vocals' common part, the lead,
     /// plays from the center, and what the vocals spread to each side, such as doubles, harmonies and echoes,
     /// from the side speakers. The rest splits like stereo, its common part between the fronts.
-    func spreadStems(_ sources: UnsafeMutablePointer<Float>, stems: UnsafePointer<Float>) {
+    /// Without `vocals` only the rest plays, for karaoke.
+    func spreadStems(_ sources: UnsafeMutablePointer<Float>, stems: UnsafePointer<Float>, vocals withVocals: Bool) {
         let vocalsLeft = stems + VocalSeparator.vocals * block, restLeft = stems + VocalSeparator.rest * block
         vocals.split(vocalsLeft, vocalsLeft + block)
         accompaniment.split(restLeft, restLeft + block)
@@ -269,9 +270,13 @@ final class SpeakerFiller {
             output.update(from: side, count: block)
             vDSP_vsma(accompaniment.common, 1, &gain, output, 1, output, 1, n)
         }
-        plane(sources, Self.center).update(from: vocals.common, count: block)
         placeDiffuse(of: accompaniment, in: sources)
         addWide(of: accompaniment, in: sources)
+        guard withVocals else {
+            plane(sources, Self.center).update(repeating: 0, count: block)
+            return
+        }
+        plane(sources, Self.center).update(from: vocals.common, count: block)
         vDSP_vadd(plane(sources, Self.sideLeft), 1, vocals.left, 1, plane(sources, Self.sideLeft), 1, n)
         vDSP_vadd(plane(sources, Self.sideRight), 1, vocals.right, 1, plane(sources, Self.sideRight), 1, n)
     }

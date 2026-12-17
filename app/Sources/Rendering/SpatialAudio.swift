@@ -135,6 +135,10 @@ final class SpatialAudio {
         capture.setSeparator(separator)
     }
 
+    func setKaraoke(_ on: Bool) {
+        capture.setKaraoke(on)
+    }
+
     func setSolo(_ speaker: Int?) {
         capture.setSolo(speaker)
     }

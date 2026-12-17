@@ -81,6 +81,8 @@ final class Model: ObservableObject {
     /// Splits stereo into the voice and the rest with a downloaded model before spreading it.
     @Published var separateStems: Bool { didSet { updateSeparation(); save() } }
     @Published var separationDelay: SeparationDelay { didSet { updateSeparation(); save() } }
+    /// Leaves out the voice the model separates, so only the music plays.
+    @Published var karaoke: Bool { didSet { audio.setKaraoke(karaoke); save() } }
     @Published private(set) var separation = SeparationStatus.off
     /// Level of each speaker in decibels, in `SurroundChannel` order; it calibrates the listener's own headphones.
     @Published var speakerLevels: [Double] { didSet { audio.setSpeakerLevels(speakerLevels); save() } }
@@ -195,6 +197,7 @@ final class Model: ObservableObject {
         fillSpeakers = saved.fillSpeakers
         separateStems = saved.separateStems
         separationDelay = saved.separationDelay
+        karaoke = saved.karaoke
         speakerLevels = saved.speakerLevels
         room = saved.room
         head = saved.head
@@ -226,6 +229,7 @@ final class Model: ObservableObject {
         applyVoiceBooster()
         audio.setLimiter(limiter)
         audio.setFill(fillSpeakers)
+        audio.setKaraoke(karaoke)
         audio.setSpeakerLevels(speakerLevels)
         audio.setCrossover(crossover)
         audio.setSubwooferInverted(subwooferInverted)
@@ -338,6 +342,7 @@ final class Model: ObservableObject {
         preferences.fillSpeakers = fillSpeakers
         preferences.separateStems = separateStems
         preferences.separationDelay = separationDelay
+        preferences.karaoke = karaoke
         preferences.speakerLevels = speakerLevels
         preferences.room = room
         preferences.head = head

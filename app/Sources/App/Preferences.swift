@@ -24,6 +24,7 @@ struct Preferences: Codable {
     /// Off until the listener asks for it, because it downloads a model.
     var separateStems = false
     var separationDelay = SeparationDelay.long
+    var karaoke = false
     /// Decibels per speaker, in `SurroundChannel` order.
     var speakerLevels = Array(repeating: 0.0, count: SurroundChannel.allCases.count)
     var room = Room.standard
@@ -63,6 +64,7 @@ struct Preferences: Codable {
         fillSpeakers = try values.decodeIfPresent(Bool.self, forKey: .fillSpeakers) ?? defaults.fillSpeakers
         separateStems = try values.decodeIfPresent(Bool.self, forKey: .separateStems) ?? defaults.separateStems
         separationDelay = (try? values.decodeIfPresent(SeparationDelay.self, forKey: .separationDelay)) ?? defaults.separationDelay
+        karaoke = try values.decodeIfPresent(Bool.self, forKey: .karaoke) ?? defaults.karaoke
         // Speakers added in a later version start at 0 dB; the saved ones keep their levels.
         let levels = try values.decodeIfPresent([Double].self, forKey: .speakerLevels) ?? []
         speakerLevels = levels.count <= defaults.speakerLevels.count
