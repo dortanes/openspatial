@@ -81,11 +81,10 @@
 "settings.effects.voiceBooster.automatic" = "Automatic";
 "settings.effects.voiceBooster.manual" = "Manual";
 "settings.effects.voiceBooster.boost %+.1f" = "Voice %+.1f dB";
-"settings.loudness" = "Loudness";
 "settings.effects.limiter" = "Limiter";
 "settings.effects.limiter.detail" = "Holds peaks below distortion, which matters most with a boost.";
-"settings.tone" = "Tone";
 "settings.tone.enabled" = "Tone shaping";
+"settings.tone.detail" = "Raises or lowers the highs and the lows to suit your headphones.";
 "settings.tone.upper" = "Upper band";
 "settings.tone.lower" = "Lower band";
 "settings.tone.gain %+.0f" = "Gain %+.0f dB";

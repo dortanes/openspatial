@@ -2,8 +2,11 @@ import SafariServices
 import ServiceManagement
 import SwiftUI
 
-enum SettingsPane: String, CaseIterable, Identifiable {
-    case general, sound, speakers, headTracking, permissions, about
+enum SettingsPane: String, Identifiable {
+    case general, sound, effects, speakers, room, headTracking, permissions, about
+
+    /// The sidebar in the order sound travels: the app, what it does to the sound, the space it is heard in, the system.
+    static let groups: [[SettingsPane]] = [[.general], [.sound, .effects, .speakers], [.room, .headTracking], [.permissions, .about]]
 
     var id: Self { self }
 
@@ -11,7 +14,9 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         switch self {
         case .general: "settings.general"
         case .sound: "settings.sound"
+        case .effects: "settings.effects"
         case .speakers: "settings.speakers"
+        case .room: "settings.sound.room"
         case .headTracking: "settings.tracking"
         case .permissions: "settings.permissions"
         case .about: "settings.about"
@@ -22,7 +27,9 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         switch self {
         case .general: "gearshape"
         case .sound: "speaker.wave.2"
+        case .effects: "slider.horizontal.3"
         case .speakers: "hifispeaker.2"
+        case .room: "cube.transparent"
         case .headTracking: "face.smiling"
         case .permissions: "hand.raised"
         case .about: "info.circle"
@@ -41,15 +48,21 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationSplitView {
-            List(SettingsPane.allCases, selection: selection) { pane in
-                Label(pane.title, systemImage: pane.symbol).tag(pane)
+            List(selection: selection) {
+                ForEach(SettingsPane.groups, id: \.self) { group in
+                    Section {
+                        ForEach(group) { Label($0.title, systemImage: $0.symbol).tag($0) }
+                    }
+                }
             }
             .navigationSplitViewColumnWidth(min: 170, ideal: 190)
         } detail: {
             switch SettingsPane(rawValue: pane) ?? .sound {
             case .general: GeneralPane()
             case .sound: SoundPane(model: model)
+            case .effects: EffectsPane(model: model)
             case .speakers: SpeakersPane(model: model, live: live)
+            case .room: RoomPane(model: model)
             case .headTracking: HeadTrackingPane(model: model, live: live)
             case .permissions: PermissionsPane()
             case .about: AboutPane()
@@ -136,19 +149,28 @@ private struct SoundPane: View {
                 }
                 .disabled(!model.fillSpeakers)
             }
+        }
+        .formStyle(.grouped)
+        .navigationTitle(SettingsPane.sound.title)
+    }
+
+    private var separationDetail: Text {
+        switch model.separation {
+        case .off, .on: Text("settings.sound.separate.detail")
+        case .downloading(let fraction): Text("settings.sound.separate.downloading \(Int(fraction * 100))")
+        case .starting: Text("settings.sound.separate.starting")
+        case .failed(let message): Text(verbatim: message).foregroundStyle(.orange)
+        }
+    }
+}
+
+/// Effects in the order they process the sound: loudness and voice first, then tone, then volume and its ceiling.
+private struct EffectsPane: View {
+    @ObservedObject var model: Model
+
+    var body: some View {
+        Form {
             Section {
-                Picker(selection: $model.room) {
-                    ForEach(Room.allCases, id: \.self) { Text($0.title).tag($0) }
-                } label: {
-                    Text("settings.sound.room")
-                    roomDetail
-                }
-                LabeledContent("settings.sound.roomReverb \(Int((model.roomReverb * 100).rounded()))") {
-                    Slider(value: $model.roomReverb, in: 0...1)
-                }
-                .disabled(model.room == .none)
-            }
-            Section("settings.effects") {
                 Toggle(isOn: $model.stabilizer) {
                     Text("settings.effects.stabilizer")
                     Text("settings.effects.stabilizer.detail")
@@ -170,7 +192,17 @@ private struct SoundPane: View {
                     }
                 }
             }
-            Section("settings.loudness") {
+            Section {
+                Toggle(isOn: $model.toneShaping) {
+                    Text("settings.tone.enabled")
+                    Text("settings.tone.detail")
+                }
+                if model.toneShaping {
+                    BandControls(title: "settings.tone.upper", band: $model.upperBand, range: 1000...12000)
+                    BandControls(title: "settings.tone.lower", band: $model.lowerBand, range: 150...1500)
+                }
+            }
+            Section {
                 LabeledContent {
                     Slider(value: $model.gain, in: 0...12, step: 0.5)
                 } label: {
@@ -182,14 +214,32 @@ private struct SoundPane: View {
                     Text("settings.effects.limiter.detail")
                 }
             }
-            Section("settings.tone") {
-                Toggle("settings.tone.enabled", isOn: $model.toneShaping)
-                BandControls(title: "settings.tone.upper", band: $model.upperBand, range: 1000...12000)
-                BandControls(title: "settings.tone.lower", band: $model.lowerBand, range: 150...1500)
+        }
+        .formStyle(.grouped)
+        .navigationTitle(SettingsPane.effects.title)
+    }
+}
+
+private struct RoomPane: View {
+    @ObservedObject var model: Model
+
+    var body: some View {
+        Form {
+            Section {
+                Picker(selection: $model.room) {
+                    ForEach(Room.allCases, id: \.self) { Text($0.title).tag($0) }
+                } label: {
+                    Text("settings.sound.room")
+                    roomDetail
+                }
+                LabeledContent("settings.sound.roomReverb \(Int((model.roomReverb * 100).rounded()))") {
+                    Slider(value: $model.roomReverb, in: 0...1)
+                }
+                .disabled(model.room == .none)
             }
         }
         .formStyle(.grouped)
-        .navigationTitle(SettingsPane.sound.title)
+        .navigationTitle(SettingsPane.room.title)
     }
 
     private var roomDetail: Text {
@@ -197,15 +247,6 @@ private struct SoundPane: View {
         case .ready: Text("settings.sound.room.detail")
         case .downloading(let fraction): Text("settings.sound.room.downloading \(Int(fraction * 100))")
         case .loading: Text("settings.sound.room.loading")
-        case .failed(let message): Text(verbatim: message).foregroundStyle(.orange)
-        }
-    }
-
-    private var separationDetail: Text {
-        switch model.separation {
-        case .off, .on: Text("settings.sound.separate.detail")
-        case .downloading(let fraction): Text("settings.sound.separate.downloading \(Int(fraction * 100))")
-        case .starting: Text("settings.sound.separate.starting")
         case .failed(let message): Text(verbatim: message).foregroundStyle(.orange)
         }
     }
