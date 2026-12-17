@@ -80,6 +80,7 @@ final class Model: ObservableObject {
     @Published var fillSpeakers: Bool { didSet { audio.setFill(fillSpeakers); save() } }
     /// Splits stereo into the voice and the rest with a downloaded model before spreading it.
     @Published var separateStems: Bool { didSet { updateSeparation(); save() } }
+    @Published var separationDelay: SeparationDelay { didSet { updateSeparation(); save() } }
     @Published private(set) var separation = SeparationStatus.off
     /// Level of each speaker in decibels, in `SurroundChannel` order; it calibrates the listener's own headphones.
     @Published var speakerLevels: [Double] { didSet { audio.setSpeakerLevels(speakerLevels); save() } }
@@ -166,6 +167,8 @@ final class Model: ObservableObject {
     private var frameCount = 0
     private var rateWindowStart = Date()
     private var meterTimer: Timer?
+    /// Frames last reported as the driver's latency; -1 until the first report.
+    private var reportedLatency = -1
     private var separationTask: Task<Void, Never>?
     private var roomTask: Task<Void, Never>?
     private var headTask: Task<Void, Never>?
@@ -191,6 +194,7 @@ final class Model: ObservableObject {
         limiter = saved.limiter
         fillSpeakers = saved.fillSpeakers
         separateStems = saved.separateStems
+        separationDelay = saved.separationDelay
         speakerLevels = saved.speakerLevels
         room = saved.room
         head = saved.head
@@ -241,7 +245,10 @@ final class Model: ObservableObject {
             MainActor.assumeIsolated { self?.restoreOutput() }
         }
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.restoreSystemOutput() }
+            MainActor.assumeIsolated {
+                self?.reportLatency(0)
+                self?.restoreSystemOutput()
+            }
         }
         tracker.setFrameRate(trackingRate)
         tracker.onPose = { [weak self] pose in
@@ -330,6 +337,7 @@ final class Model: ObservableObject {
         preferences.limiter = limiter
         preferences.fillSpeakers = fillSpeakers
         preferences.separateStems = separateStems
+        preferences.separationDelay = separationDelay
         preferences.speakerLevels = speakerLevels
         preferences.room = room
         preferences.head = head
@@ -418,6 +426,7 @@ final class Model: ObservableObject {
             separation = .off
             return
         }
+        let delay = separationDelay
         separationTask = Task { [weak self] in
             do {
                 if !VocalModel.isDownloaded {
@@ -432,7 +441,7 @@ final class Model: ObservableObject {
                 }
                 try Task.checkCancellation()
                 self?.separation = .starting
-                let separator = try await Self.loadSeparator()
+                let separator = try await Self.loadSeparator(delay: delay)
                 try Task.checkCancellation()
                 self?.audio.setSeparator(separator)
                 self?.separation = .on
@@ -528,8 +537,8 @@ final class Model: ObservableObject {
     }
 
     /// Loading the model takes a moment, so it happens off the main thread.
-    private nonisolated static func loadSeparator() async throws -> VocalSeparator {
-        try VocalSeparator(model: VocalModel.location)
+    private nonisolated static func loadSeparator(delay: SeparationDelay) async throws -> VocalSeparator {
+        try VocalSeparator(model: VocalModel.location, delay: delay)
     }
 
     /// Captures the driver and meters it.
@@ -537,6 +546,8 @@ final class Model: ObservableObject {
         audio.stopCapture()
         meterTimer?.invalidate()
         meterTimer = nil
+        reportedLatency = -1
+        reportLatency(0)
         live.speakerLevels = []
         live.deviceLevels = []
         inputLayout = .silent
@@ -557,6 +568,7 @@ final class Model: ObservableObject {
         if inputLayout != audio.inputLayout {
             inputLayout = audio.inputLayout
         }
+        reportLatency(audio.separationDelayFrames)
         guard showsLiveValues else { return }
         live.speakerLevels = zip(SurroundChannel.allCases, audio.captureLevels).enumerated().map {
             ChannelLevel(id: $0, name: $1.0.title, level: Double($1.1))
@@ -568,6 +580,13 @@ final class Model: ObservableObject {
         live.deviceLevels = audio.captureDeviceLevels.enumerated().map {
             ChannelLevel(id: $0, name: String(localized: "speakers.deviceChannel \($0 + 1)"), level: Double($1))
         }
+    }
+
+    /// Tells players how late the driver's sound is heard, only when it changes: each change makes them resync.
+    private func reportLatency(_ frames: Int) {
+        guard frames != reportedLatency, let device = driverDevice else { return }
+        device.setOutputLatency(frames: frames)
+        reportedLatency = frames
     }
 
     /// Whether the menu bar panel or a window of the app is on screen. A closed window keeps its views, which would

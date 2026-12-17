@@ -1,8 +1,16 @@
 diff --git a/BlackHole/BlackHole.c b/BlackHole/BlackHole.c
-index ac516ef..b4b08dd 100644
+index ac516ef..d57a0db 100644
 --- a/BlackHole/BlackHole.c
 +++ b/BlackHole/BlackHole.c
-@@ -238,6 +238,12 @@ struct ObjectInfo {
+@@ -128,6 +128,7 @@ enum
+     ChangeAction_SetSampleRate          = 1,
+     ChangeAction_EnablePitchControl     = 2,
+     ChangeAction_DisablePitchControl    = 3,
++    ChangeAction_SetOutputLatency       = 4,
+ };
+ 
+ enum ObjectType
+@@ -238,6 +239,12 @@ struct ObjectInfo {
  #define                             kNumber_Of_Channels                 2
  #endif
  
@@ -15,7 +23,7 @@ index ac516ef..b4b08dd 100644
  #ifndef kEnableVolumeControl
  #define                             kEnableVolumeControl                 true
  #endif
-@@ -289,6 +295,16 @@ static UInt32                       kClockSource_NumberItems            = 2;
+@@ -289,6 +296,23 @@ static UInt32                       kClockSource_NumberItems            = 2;
  #define                             kClockSource_InternalAdjustable    "Internal Adjustable"
  static UInt32                       gClockSource_Value                  = 0;
  static bool                         gPitch_Adjust_Enabled               = false;
@@ -28,11 +36,18 @@ index ac516ef..b4b08dd 100644
 +	kAudioChannelLabel_RearSurroundLeft, kAudioChannelLabel_RearSurroundRight,
 +	kAudioChannelLabel_LeftTopFront, kAudioChannelLabel_RightTopFront, kAudioChannelLabel_LeftTopRear, kAudioChannelLabel_RightTopRear
 +};
++//	Frames the output is heard late, reported as the output latency so players delay video to match.
++//	The HAL keeps kAudioDevicePropertyLatency read-only for clients, so the app sets it through a custom
++//	property of a CFNumber; kLatency_Frame_Size stays the IO timing. A change goes through a configuration
++//	change, which restarts every client's IO: players read the latency when their IO starts.
++#define                             kDevice_OutputLatencyProperty       'osLt'
++static UInt32                       gDevice_OutputLatency               = 0;
++static UInt32                       gDevice_RequestedOutputLatency      = 0;
 +#endif
  
  static struct ObjectInfo            kDevice_ObjectList[]                = {
  #if kDevice_HasInput
-@@ -778,7 +794,7 @@ static OSStatus	BlackHole_Initialize(AudioServerPlugInDriverRef inDriver, AudioS
+@@ -778,7 +802,7 @@ static OSStatus	BlackHole_Initialize(AudioServerPlugInDriverRef inDriver, AudioS
  	//	set the box name directly as a last resort
  	if(gBox_Name == NULL)
  	{
@@ -41,7 +56,36 @@ index ac516ef..b4b08dd 100644
  	}
  	
  	//	calculate the host ticks per frame
-@@ -1910,10 +1926,10 @@ static OSStatus	BlackHole_GetBoxPropertyData(AudioServerPlugInDriverRef inDriver
+@@ -883,8 +907,8 @@ static OSStatus	BlackHole_PerformDeviceConfigurationChange(AudioServerPlugInDriv
+ 	//	means that the only notifications that would need to be sent here would be for either
+ 	//	custom properties the HAL doesn't know about or for controls.
+ 	//
+-	//	For the device implemented by this driver, sample rate changes and enabling/disabling
+-	//	the pitch adjust go through this process.
++	//	For the device implemented by this driver, sample rate changes, enabling/disabling
++	//	the pitch adjust and output latency changes go through this process.
+ 	//	These are the only states that can be changed for the device that aren't controls.
+ 	//	Which change is requested is passed in the inChangeAction argument.
+ 	
+@@ -934,6 +958,17 @@ static OSStatus	BlackHole_PerformDeviceConfigurationChange(AudioServerPlugInDriv
+             
+             // DebugMsg("BlackHole theTimeBaseInfo.numer: %u \t theTimeBaseInfo.denom: %u", theTimeBaseInfo.numer, theTimeBaseInfo.denom);
+             break;
++#if kNumber_Of_Channels == 12
++        case ChangeAction_SetOutputLatency:
++            {
++                pthread_mutex_lock(&gPlugIn_StateMutex);
++                gDevice_OutputLatency = gDevice_RequestedOutputLatency;
++                pthread_mutex_unlock(&gPlugIn_StateMutex);
++                AudioObjectPropertyAddress theAddress = { kDevice_OutputLatencyProperty, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
++                gPlugIn_Host->PropertiesChanged(gPlugIn_Host, inDeviceObjectID, 1, &theAddress);
++            }
++            break;
++#endif
+     };
+ 	
+ Done:
+@@ -1910,10 +1945,10 @@ static OSStatus	BlackHole_GetBoxPropertyData(AudioServerPlugInDriverRef inDriver
  		case kAudioObjectPropertyModelName:
  			//	This is the human readable name of the maker of the box.
  			FailWithAction(inDataSize < sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "BlackHole_GetBoxPropertyData: not enough space for the return value of kAudioObjectPropertyManufacturer for the box");
@@ -54,7 +98,23 @@ index ac516ef..b4b08dd 100644
  		case kAudioObjectPropertyManufacturer:
  			//	This is the human readable name of the maker of the box.
  			FailWithAction(inDataSize < sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "BlackHole_GetBoxPropertyData: not enough space for the return value of kAudioObjectPropertyManufacturer for the box");
-@@ -2254,12 +2270,15 @@ static OSStatus	BlackHole_IsDevicePropertySettable(AudioServerPlugInDriverRef in
+@@ -2196,7 +2231,14 @@ static Boolean	BlackHole_HasDeviceProperty(AudioServerPlugInDriverRef inDriver,
+ 		case kAudioDevicePropertyStreams:
+ 			theAnswer = true;
+ 			break;
+-			
++
++#if kNumber_Of_Channels == 12
++		case kAudioObjectPropertyCustomPropertyInfoList:
++		case kDevice_OutputLatencyProperty:
++			theAnswer = true;
++			break;
++#endif
++
+ 		case kAudioDevicePropertyDeviceCanBeDefaultDevice:
+ 		case kAudioDevicePropertyDeviceCanBeDefaultSystemDevice:
+ 		case kAudioDevicePropertyLatency:
+@@ -2254,12 +2296,25 @@ static OSStatus	BlackHole_IsDevicePropertySettable(AudioServerPlugInDriverRef in
  		case kAudioDevicePropertyAvailableNominalSampleRates:
  		case kAudioDevicePropertyIsHidden:
  		case kAudioDevicePropertyPreferredChannelsForStereo:
@@ -65,6 +125,16 @@ index ac516ef..b4b08dd 100644
  			break;
 -		
 +
++#if kNumber_Of_Channels == 12
++		case kAudioObjectPropertyCustomPropertyInfoList:
++			*outIsSettable = false;
++			break;
++
++		case kDevice_OutputLatencyProperty:
++			*outIsSettable = true;
++			break;
++#endif
++
 +		case kAudioDevicePropertyPreferredChannelLayout:
 +			*outIsSettable = kNumber_Of_Channels == 12;
 +			break;
@@ -72,7 +142,43 @@ index ac516ef..b4b08dd 100644
  		case kAudioDevicePropertyNominalSampleRate:
  			*outIsSettable = true;
  			break;
-@@ -2812,9 +2831,19 @@ static OSStatus	BlackHole_GetDevicePropertyData(AudioServerPlugInDriverRef inDri
+@@ -2397,6 +2452,16 @@ static OSStatus	BlackHole_GetDevicePropertyDataSize(AudioServerPlugInDriverRef i
+ 			*outDataSize = sizeof(CFURLRef);
+ 			break;
+ 
++#if kNumber_Of_Channels == 12
++		case kAudioObjectPropertyCustomPropertyInfoList:
++			*outDataSize = sizeof(AudioServerPlugInCustomPropertyInfo);
++			break;
++
++		case kDevice_OutputLatencyProperty:
++			*outDataSize = sizeof(CFPropertyListRef);
++			break;
++#endif
++
+ 		default:
+ 			theAnswer = kAudioHardwareUnknownPropertyError;
+ 			break;
+@@ -2653,10 +2718,16 @@ static OSStatus	BlackHole_GetDevicePropertyData(AudioServerPlugInDriverRef inDri
+ 			break;
+ 
+ 		case kAudioDevicePropertyLatency:
+-			//	This property returns the presentation latency of the device. For this,
+-			//	device, the value is 0 due to the fact that it always vends silence.
++			//	This property returns the presentation latency of the device.
+ 			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "BlackHole_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyLatency for the device");
++#if kNumber_Of_Channels == 12
++			//	Apps playing to the device are heard as late as the app reading it says, so players delay video to match.
++			pthread_mutex_lock(&gPlugIn_StateMutex);
++			*((UInt32*)outData) = inAddress->mScope == kAudioObjectPropertyScopeOutput ? gDevice_OutputLatency : 0;
++			pthread_mutex_unlock(&gPlugIn_StateMutex);
++#else
+ 			*((UInt32*)outData) = 0;
++#endif
+ 			*outDataSize = sizeof(UInt32);
+ 			break;
+ 
+@@ -2812,9 +2883,19 @@ static OSStatus	BlackHole_GetDevicePropertyData(AudioServerPlugInDriverRef inDri
  				((AudioChannelLayout*)outData)->mChannelLayoutTag = kAudioChannelLayoutTag_UseChannelDescriptions;
  				((AudioChannelLayout*)outData)->mChannelBitmap = 0;
  				((AudioChannelLayout*)outData)->mNumberChannelDescriptions = kNumber_Of_Channels;
@@ -92,7 +198,38 @@ index ac516ef..b4b08dd 100644
  					((AudioChannelLayout*)outData)->mChannelDescriptions[theItemIndex].mChannelFlags = 0;
  					((AudioChannelLayout*)outData)->mChannelDescriptions[theItemIndex].mCoordinates[0] = 0;
  					((AudioChannelLayout*)outData)->mChannelDescriptions[theItemIndex].mCoordinates[1] = 0;
-@@ -2896,7 +2925,33 @@ static OSStatus	BlackHole_SetDevicePropertyData(AudioServerPlugInDriverRef inDri
+@@ -2844,7 +2925,29 @@ static OSStatus	BlackHole_GetDevicePropertyData(AudioServerPlugInDriverRef inDri
+ 				*outDataSize = sizeof(CFURLRef);
+ 			}
+ 			break;
+-			
++
++#if kNumber_Of_Channels == 12
++		case kAudioObjectPropertyCustomPropertyInfoList:
++			//	The HAL passes a custom property on to the driver only once it is listed here with its type.
++			FailWithAction(inDataSize < sizeof(AudioServerPlugInCustomPropertyInfo), theAnswer = kAudioHardwareBadPropertySizeError, Done, "BlackHole_GetDevicePropertyData: not enough space for the return value of kAudioObjectPropertyCustomPropertyInfoList for the device");
++			((AudioServerPlugInCustomPropertyInfo*)outData)->mSelector = kDevice_OutputLatencyProperty;
++			((AudioServerPlugInCustomPropertyInfo*)outData)->mPropertyDataType = kAudioServerPlugInCustomPropertyDataTypeCFPropertyList;
++			((AudioServerPlugInCustomPropertyInfo*)outData)->mQualifierDataType = kAudioServerPlugInCustomPropertyDataTypeNone;
++			*outDataSize = sizeof(AudioServerPlugInCustomPropertyInfo);
++			break;
++
++		case kDevice_OutputLatencyProperty:
++			{
++				FailWithAction(inDataSize < sizeof(CFPropertyListRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "BlackHole_GetDevicePropertyData: not enough space for the return value of the output latency");
++				pthread_mutex_lock(&gPlugIn_StateMutex);
++				SInt32 theFrames = (SInt32)gDevice_OutputLatency;
++				pthread_mutex_unlock(&gPlugIn_StateMutex);
++				*((CFPropertyListRef*)outData) = CFNumberCreate(NULL, kCFNumberSInt32Type, &theFrames);
++				*outDataSize = sizeof(CFPropertyListRef);
++			}
++			break;
++#endif
++
+ 		default:
+ 			theAnswer = kAudioHardwareUnknownPropertyError;
+ 			break;
+@@ -2896,7 +2999,50 @@ static OSStatus	BlackHole_SetDevicePropertyData(AudioServerPlugInDriverRef inDri
  				dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{ gPlugIn_Host->RequestDeviceConfigurationChange(gPlugIn_Host, kObjectID_Device, ChangeAction_SetSampleRate, NULL); });
  			}
  			break;
@@ -122,12 +259,29 @@ index ac516ef..b4b08dd 100644
 +				}
 +			}
 +			break;
++
++		case kDevice_OutputLatencyProperty:
++			{
++				FailWithAction(inDataSize != sizeof(CFPropertyListRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "BlackHole_SetDevicePropertyData: wrong size for the data for the output latency");
++				CFPropertyListRef theValue = *((const CFPropertyListRef*)inData);
++				SInt32 theFrames = 0;
++				FailWithAction(theValue == NULL || CFGetTypeID(theValue) != CFNumberGetTypeID() || !CFNumberGetValue((CFNumberRef)theValue, kCFNumberSInt32Type, &theFrames) || theFrames < 0, theAnswer = kAudioHardwareIllegalOperationError, Done, "BlackHole_SetDevicePropertyData: the output latency needs a number of frames");
++				pthread_mutex_lock(&gPlugIn_StateMutex);
++				Boolean theLatencyChanged = gDevice_OutputLatency != (UInt32)theFrames;
++				gDevice_RequestedOutputLatency = (UInt32)theFrames;
++				pthread_mutex_unlock(&gPlugIn_StateMutex);
++				if(theLatencyChanged)
++				{
++					dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{ gPlugIn_Host->RequestDeviceConfigurationChange(gPlugIn_Host, inObjectID, ChangeAction_SetOutputLatency, NULL); });
++				}
++			}
++			break;
 +#endif
 +
  		default:
  			theAnswer = kAudioHardwareUnknownPropertyError;
  			break;
-@@ -4552,7 +4607,7 @@ static OSStatus	BlackHole_DoIOOperation(AudioServerPlugInDriverRef inDriver, Aud
+@@ -4552,7 +4698,7 @@ static OSStatus	BlackHole_DoIOOperation(AudioServerPlugInDriverRef inDriver, Aud
      if(inOperationID == kAudioServerPlugInIOOperationReadInput)
      {
          // If mute is one let's just fill the buffer with zeros or if there's no apps outputting audio
@@ -136,7 +290,7 @@ index ac516ef..b4b08dd 100644
          {
              // Clear the ioMainBuffer
              vDSP_vclr(ioMainBuffer, 1, inIOBufferFrameSize * kNumber_Of_Channels);
-@@ -4571,7 +4626,7 @@ static OSStatus	BlackHole_DoIOOperation(AudioServerPlugInDriverRef inDriver, Aud
+@@ -4571,7 +4717,7 @@ static OSStatus	BlackHole_DoIOOperation(AudioServerPlugInDriverRef inDriver, Aud
              memcpy((Float32*)ioMainBuffer + firstPartFrameSize * kNumber_Of_Channels, gRingBuffer, secondPartFrameSize * kNumber_Of_Channels * sizeof(Float32));
              
              // Finally we'll apply the output volume to the buffer.

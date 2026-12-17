@@ -248,9 +248,39 @@ extension VocalModel {
     }
 }
 
-/// Separates 48 kHz stereo into vocals and everything else. The model runs once a second on its own queue over
-/// the latest 7.8 s, and each run keeps the second that ends half a second before the window's end, where the model
-/// still hears what follows. The result plays about two seconds after the input.
+/// How late separated stereo plays, traded against how cleanly voices separate. A model run took 166 ms on the
+/// development Mac, so the shortest step still leaves the Neural Engine idle a third of the time.
+enum SeparationDelay: String, CaseIterable, Codable {
+    case short, medium, long
+
+    /// New samples per model run, at 44.1 kHz.
+    var hop: Int {
+        switch self {
+        case .short: 11_025
+        case .medium: 22_050
+        case .long: 44_100
+        }
+    }
+
+    /// Samples between the kept output and the window's end, where the model still hears what follows, at 44.1 kHz.
+    var lookahead: Int {
+        switch self {
+        case .short: 11_025
+        case .medium, .long: 22_050
+        }
+    }
+
+    var title: LocalizedStringResource {
+        switch self {
+        case .short: "separation.delay.short"
+        case .medium: "separation.delay.medium"
+        case .long: "separation.delay.long"
+        }
+    }
+}
+
+/// Separates 48 kHz stereo into vocals and everything else. The model runs every `delay.hop` on its own queue over
+/// the latest 7.8 s, and each run keeps the hop that ends `delay.lookahead` before the window's end.
 final class VocalSeparator {
     /// Planes of `stems`: vocals left and right, then everything else left and right.
     static let planes = 4
@@ -259,18 +289,19 @@ final class VocalSeparator {
     /// The latest block of each plane, valid until the next `process`.
     let stems: UnsafeMutablePointer<Float>
 
-    /// New samples per model run: 1 s at 44.1 kHz.
-    private static let hop = 44_100
-    /// Samples between the kept output and the window's end: 0.5 s at 44.1 kHz.
-    private static let lookahead = 22_050
     /// Samples of overlap crossfaded between consecutive runs: 46 ms at 44.1 kHz.
     private static let crossfade = 2_048
     /// Blocks played after the first result arrives before output starts, about 0.25 s, so a run
     /// that finishes a little late never leaves a gap.
     private static let margin = 24
     private static let length = VocalModel.length
-    private static let region = (length - lookahead - hop - crossfade)..<(length - lookahead)
+    /// Samples at 44.1 kHz that may wait to enter the window or to play, 4 s, so a slow run never drops any.
+    private static let backlog = 4 * 44_100
 
+    private let hop: Int
+    private let region: Range<Int>
+    /// Frames at 48 kHz the first run's output starts before the first input.
+    private let lead: Int
     private let block = BinauralConvolver.blockSize
     private let model: VocalModel
     private let queue = DispatchQueue(label: "vocal separation", qos: .userInitiated)
@@ -284,6 +315,13 @@ final class VocalSeparator {
     private let separated: PlanarQueue
     private var flowing = false
     private var waited = 0
+    /// Worker only: blocks taken and blocks played since the latest reset.
+    private var taken = 0, played = 0
+
+    /// Shared: frames at 48 kHz between a block going in and the same block playing, measured when output starts,
+    /// so it includes how long this Mac takes per run; 0 until then.
+    private let measuredDelay = Atomic<Int>(0)
+    var delayFrames: Int { measuredDelay.load(ordering: .relaxed) }
 
     /// Shared: whether a run is in flight; the window copy belongs to the queue while it is.
     private let running = Atomic<Bool>(false)
@@ -291,7 +329,7 @@ final class VocalSeparator {
     /// Shared: runs started before the latest reset drop their result.
     private let generation = Atomic<Int>(0)
     /// Shared: separated 44.1 kHz planes from the queue, waiting for the worker.
-    private let finished = OSAllocatedUnfairLock<PlanarQueue>(uncheckedState: PlanarQueue(channels: VocalSeparator.planes, capacity: 4 * VocalSeparator.hop))
+    private let finished: OSAllocatedUnfairLock<PlanarQueue>
 
     /// Queue only: the vocals of the kept region, the region's planes, the overlap carried to the next run,
     /// and the gate's state, all reset with the generation.
@@ -301,7 +339,10 @@ final class VocalSeparator {
     private var gate = VocalGate()
     private var stateGeneration = 0
 
-    init(model url: URL) throws {
+    init(model url: URL, delay: SeparationDelay) throws {
+        hop = delay.hop
+        region = (Self.length - delay.lookahead - hop - Self.crossfade)..<(Self.length - delay.lookahead)
+        lead = (delay.lookahead + Self.crossfade) * 48000 / Int(VocalModel.sampleRate)
         model = try VocalModel(contentsOf: url)
         let rate = Double(48000)
         // Formats with more than two channels need a layout; the planes are plain discrete channels.
@@ -315,8 +356,8 @@ final class VocalSeparator {
               let upsampler = AVAudioConverter(from: modelOutput, to: output),
               let blockIn = AVAudioPCMBuffer(pcmFormat: input, frameCapacity: AVAudioFrameCount(block)),
               let modelIn = AVAudioPCMBuffer(pcmFormat: modelInput, frameCapacity: AVAudioFrameCount(2 * block)),
-              let finishedIn = AVAudioPCMBuffer(pcmFormat: modelOutput, frameCapacity: AVAudioFrameCount(4 * Self.hop)),
-              let blockOut = AVAudioPCMBuffer(pcmFormat: output, frameCapacity: AVAudioFrameCount(5 * Self.hop))
+              let finishedIn = AVAudioPCMBuffer(pcmFormat: modelOutput, frameCapacity: AVAudioFrameCount(Self.backlog)),
+              let blockOut = AVAudioPCMBuffer(pcmFormat: output, frameCapacity: AVAudioFrameCount(Self.backlog + Self.backlog / 4))
         else { throw ModelError(message: "Audio formats for separation are unavailable.") }
         self.downsampler = downsampler
         self.upsampler = upsampler
@@ -324,14 +365,15 @@ final class VocalSeparator {
         self.modelIn = modelIn
         self.finishedIn = finishedIn
         self.blockOut = blockOut
-        pending = PlanarQueue(channels: 2, capacity: 4 * Self.hop)
+        pending = PlanarQueue(channels: 2, capacity: Self.backlog)
+        finished = OSAllocatedUnfairLock(uncheckedState: PlanarQueue(channels: Self.planes, capacity: Self.backlog))
         separated = PlanarQueue(channels: Self.planes, capacity: 10 * 48000)
         stems = PairSplitter.zeroed(Self.planes * block)
-        incoming = PairSplitter.zeroed(2 * Self.hop)
+        incoming = PairSplitter.zeroed(2 * hop)
         history = PairSplitter.zeroed(2 * Self.length)
         snapshot = PairSplitter.zeroed(2 * Self.length)
-        regionVocals = PairSplitter.zeroed(2 * Self.region.count)
-        current = PairSplitter.zeroed(Self.planes * Self.region.count)
+        regionVocals = PairSplitter.zeroed(2 * region.count)
+        current = PairSplitter.zeroed(Self.planes * region.count)
         tail = PairSplitter.zeroed(Self.planes * Self.crossfade)
     }
 
@@ -343,16 +385,17 @@ final class VocalSeparator {
         }
     }
 
-    /// Takes one block of the pair and fills `stems` with a block separated about two seconds earlier.
+    /// Takes one block of the pair and fills `stems` with a block separated `delayFrames` earlier.
     /// Returns false, leaving `stems` unchanged, until separated output is ready to play.
     func process(_ left: UnsafePointer<Float>, _ right: UnsafePointer<Float>) -> Bool {
+        taken += 1
         let channels = blockIn.floatChannelData!
         channels[0].update(from: left, count: block)
         channels[1].update(from: right, count: block)
         blockIn.frameLength = AVAudioFrameCount(block)
         Self.convert(blockIn, with: downsampler, into: modelIn)
         pending.append(modelIn)
-        if pending.count >= Self.hop, !running.load(ordering: .acquiring) {
+        if pending.count >= hop, !running.load(ordering: .acquiring) {
             startRun()
         }
 
@@ -369,6 +412,8 @@ final class VocalSeparator {
             if separated.count > 0 { waited += 1 }
             guard waited >= Self.margin else { return false }
             flowing = true
+            // Output replays the input in order, starting `lead` before the first input, from the silent window.
+            measuredDelay.store((taken - played - 1) * block + lead, ordering: .relaxed)
         }
         guard separated.count >= block else {
             flowing = false
@@ -376,10 +421,11 @@ final class VocalSeparator {
             return false
         }
         separated.remove(block, into: stems)
+        played += 1
         return true
     }
 
-    /// Forgets everything heard so far; output starts again about two seconds after the next input.
+    /// Forgets everything heard so far; output starts again `delayFrames` after the next input.
     func reset() {
         generation.add(1, ordering: .releasing)
         downsampler.reset()
@@ -390,14 +436,17 @@ final class VocalSeparator {
         history.update(repeating: 0, count: 2 * Self.length)
         flowing = false
         waited = 0
+        taken = 0
+        played = 0
+        measuredDelay.store(0, ordering: .relaxed)
     }
 
     private func startRun() {
-        pending.remove(Self.hop, into: incoming)
+        pending.remove(hop, into: incoming)
         for channel in 0..<2 {
             let plane = history + channel * Self.length
-            plane.update(from: plane + Self.hop, count: Self.length - Self.hop)
-            (plane + Self.length - Self.hop).update(from: incoming + channel * Self.hop, count: Self.hop)
+            plane.update(from: plane + hop, count: Self.length - hop)
+            (plane + Self.length - hop).update(from: incoming + channel * hop, count: hop)
         }
         snapshot.update(from: history, count: 2 * Self.length)
         running.store(true, ordering: .releasing)
@@ -410,7 +459,7 @@ final class VocalSeparator {
 
     /// Separates the kept region of the window copy and queues it, crossfaded into the previous run.
     private func run(_ started: Int) {
-        let count = Self.region.count
+        let count = region.count
         if started != stateGeneration {
             tail.update(repeating: 0, count: Self.planes * Self.crossfade)
             gate = VocalGate()
@@ -418,13 +467,13 @@ final class VocalSeparator {
         }
         var peak: Float = 0
         vDSP_maxmgv(snapshot, 1, &peak, vDSP_Length(2 * Self.length))
-        if peak < 1e-6 || (try? model.separate(snapshot, range: Self.region, into: regionVocals)) == nil {
+        if peak < 1e-6 || (try? model.separate(snapshot, range: region, into: regionVocals)) == nil {
             // Silence, or a failed run, passes the mix through as the rest rather than leaving a gap.
             regionVocals.update(repeating: 0, count: 2 * count)
         }
         for channel in 0..<2 {
             let vocals = regionVocals + channel * count
-            let mix = snapshot + channel * Self.length + Self.region.lowerBound
+            let mix = snapshot + channel * Self.length + region.lowerBound
             (current + (Self.vocals + channel) * count).update(from: vocals, count: count)
             vDSP_vsub(vocals, 1, mix, 1, current + (Self.rest + channel) * count, 1, vDSP_Length(count))
         }
@@ -434,15 +483,15 @@ final class VocalSeparator {
                 let fade = (Float(i) + 0.5) / Float(Self.crossfade)
                 samples[i] = carried[i] + (samples[i] - carried[i]) * fade
             }
-            carried.update(from: samples + Self.hop, count: Self.crossfade)
+            carried.update(from: samples + hop, count: Self.crossfade)
         }
         gate.apply(
             vocals: (current + Self.vocals * count, current + (Self.vocals + 1) * count),
             rest: (current + Self.rest * count, current + (Self.rest + 1) * count),
-            frames: Self.hop
+            frames: hop
         )
         guard generation.load(ordering: .acquiring) == started else { return }
-        finished.withLock { $0.append(current, stride: count, frames: Self.hop) }
+        finished.withLock { $0.append(current, stride: count, frames: hop) }
     }
 
     private static func convert(_ source: AVAudioPCMBuffer, with converter: AVAudioConverter, into destination: AVAudioPCMBuffer) {

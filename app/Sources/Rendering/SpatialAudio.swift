@@ -154,6 +154,7 @@ final class SpatialAudio {
     var captureLevels: [Float] { capture.levels }
     var captureDeviceLevels: [Float] { capture.deviceLevels }
     var inputLayout: InputLayout { capture.inputLayout }
+    var separationDelayFrames: Int { capture.separationDelayFrames }
     var soundSources: [SoundSource] { capture.soundSources }
 
     /// Connects the renderer and effects at their own 48 kHz; the main mixer converts to the output device's rate.

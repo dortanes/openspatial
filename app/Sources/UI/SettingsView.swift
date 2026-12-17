@@ -153,6 +153,16 @@ private struct SoundPane: View {
                     separationDetail
                 }
                 .disabled(!model.fillSpeakers)
+                if model.separateStems {
+                    Picker(selection: $model.separationDelay) {
+                        ForEach(SeparationDelay.allCases, id: \.self) { Text($0.title).tag($0) }
+                    } label: {
+                        Text("settings.sound.separate.delay")
+                        Text("settings.sound.separate.delay.detail")
+                    }
+                    .pickerStyle(.segmented)
+                    .disabled(!model.fillSpeakers)
+                }
             }
         }
         .formStyle(.grouped)

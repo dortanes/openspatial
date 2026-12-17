@@ -78,7 +78,12 @@
 "settings.sound.fill" = "Fill empty speakers";
 "settings.sound.fill.detail" = "Stereo spreads to every speaker; 5.1 gets back speakers.";
 "settings.sound.separate" = "AI surround";
-"settings.sound.separate.detail" = "Stereo plays about 2 seconds late; best for music.";
+"settings.sound.separate.detail" = "Places the voice in the center speaker. Stereo plays late by the delay below.";
+"settings.sound.separate.delay" = "Delay";
+"settings.sound.separate.delay.detail" = "Longer separates the voice more cleanly. Video players that support it wait for the sound.";
+"separation.delay.short" = "1 s";
+"separation.delay.medium" = "1.5 s";
+"separation.delay.long" = "2 s";
 "settings.sound.separate.downloading %lld" = "Downloading the model, %lld%%";
 "settings.sound.separate.starting" = "Starting the model";
 "settings.sound.roomReverb %lld" = "Room reverb %lld%%";

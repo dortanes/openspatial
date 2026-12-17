@@ -100,6 +100,20 @@ struct AudioDevice: Identifiable, Hashable {
         AudioObjectSetPropertyData(id, &address, 0, nil, UInt32(size), raw)
     }
 
+    /// Tells apps playing to the device how late their sound is heard, so players delay video to match;
+    /// a device without the property ignores it.
+    func setOutputLatency(frames: Int) {
+        var address = Self.address(Self.outputLatencyProperty)
+        let value = frames as CFNumber
+        withUnsafePointer(to: value) {
+            _ = AudioObjectSetPropertyData(id, &address, 0, nil, UInt32(MemoryLayout<CFNumber>.size), $0)
+        }
+    }
+
+    /// The driver's custom property for its output latency, kDevice_OutputLatencyProperty in driver/openspatial.patch:
+    /// Core Audio keeps kAudioDevicePropertyLatency read-only for apps.
+    private static let outputLatencyProperty: AudioObjectPropertySelector = 0x6F73_4C74  // 'osLt'
+
     /// Sets the device's sample rate and confirms the device accepted it.
     func setSampleRate(_ rate: Float64) throws {
         var address = Self.address(kAudioDevicePropertyNominalSampleRate)
@@ -285,6 +299,10 @@ final class SystemCapture: BlockSource {
     /// Worker only: the separator in use, and whether it was fed the previous block.
     private var separator: VocalSeparator?
     private var separatorFed = false
+    private let separationDelay = Atomic<Int>(0)
+
+    /// Frames at 48 kHz that separation currently delays the sound by; 0 while nothing is separated.
+    var separationDelayFrames: Int { separationDelay.load(ordering: .relaxed) }
 
     private struct SeparatorHandoff {
         var pending = false
@@ -533,7 +551,7 @@ final class SystemCapture: BlockSource {
             separator = replacement.separator
             separatorFed = false
         }
-        // Before separation, which delays stereo by about two seconds, so the gain stays with the sound it measured.
+        // Before separation, which delays stereo, so the gain stays with the sound it measured.
         stabilizer.process(planes, sources: sources, frames: block)
         placeFivePointOneSurrounds(planes, frames: block)
         classify(planes, sources: sources, frames: block)
@@ -542,7 +560,7 @@ final class SystemCapture: BlockSource {
         let testing = testSignal.process(planes, sources: sources, frames: block)
         let fill = fillEnabled.load(ordering: .relaxed) && !testing
         if fill, stereoBlocks >= Self.emptyAfter, let separator {
-            // Separated stereo plays about two seconds late, through silences too; the speakers stay quiet until it starts.
+            // Separated stereo plays late, through silences too; the speakers stay quiet until it starts.
             if separator.process(planes + Self.frontLeft * block, planes + Self.frontRight * block) {
                 filler.spreadStems(planes, stems: separator.stems)
             } else {
@@ -562,6 +580,7 @@ final class SystemCapture: BlockSource {
                 }
             }
         }
+        separationDelay.store(separatorFed ? separator?.delayFrames ?? 0 : 0, ordering: .relaxed)
         crossover.process(planes)
         // After the crossover, so the center's bass, such as a kick drum in upmixed stereo, isn't raised with the voice.
         voiceBooster.process(planes, sources: sources, frames: block)
