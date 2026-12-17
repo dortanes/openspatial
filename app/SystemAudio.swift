@@ -271,6 +271,7 @@ final class SystemCapture: BlockSource {
     private let handoff = OSAllocatedUnfairLock<SeparatorHandoff>(uncheckedState: SeparatorHandoff())
     /// Worker only: moves every speaker's bass into the subwoofer.
     private let crossover = BassCrossover()
+    private let stabilizer = Stabilizer()
     private let sounds = SoundSources()
 
     /// The sounds that stand out in the input and where they come from.
@@ -326,6 +327,10 @@ final class SystemCapture: BlockSource {
 
     func setSubwooferInverted(_ on: Bool) {
         crossover.setInverted(on)
+    }
+
+    func setStabilizer(_ on: Bool) {
+        stabilizer.setEnabled(on)
     }
 
     func setSolo(_ speaker: Int?) {
@@ -507,6 +512,8 @@ final class SystemCapture: BlockSource {
             separator = replacement.separator
             separatorFed = false
         }
+        // Before separation, which delays stereo by about two seconds, so the gain stays with the sound it measured.
+        stabilizer.process(planes, sources: sources, frames: block)
         placeFivePointOneSurrounds(planes, frames: block)
         classify(planes, sources: sources, frames: block)
         sounds.analyze(planes)

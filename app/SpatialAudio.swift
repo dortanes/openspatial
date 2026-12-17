@@ -11,8 +11,6 @@ final class SpatialAudio {
     private let speakers: BinauralPlayer?
     /// Tone shaping in its two bands; its global gain is the listener's boost.
     private let eq = AVAudioUnitEQ(numberOfBands: 2)
-    /// Brings quiet passages up and settles loud ones near one level.
-    private let stabilizer = SpatialAudio.appleEffect(kAudioUnitSubType_DynamicsProcessor)
     /// Keeps peaks under full scale, where a boost would otherwise clip.
     private let limiter = SpatialAudio.appleEffect(kAudioUnitSubType_PeakLimiter)
     private var started = false
@@ -55,24 +53,12 @@ final class SpatialAudio {
 
     func start() throws {
         guard let speakers else { return }
-        for node in [speakers.node, stabilizer, eq, limiter] as [AVAudioNode] {
+        for node in [speakers.node, eq, limiter] as [AVAudioNode] {
             engine.attach(node)
         }
         for band in eq.bands {
             band.filterType = .parametric
             band.bandwidth = 1
-        }
-        // Measured offline with a 440 Hz tone on macOS 27: inputs from -23 to -3 dB RMS leave at -20 dB RMS,
-        // quieter ones rise by 10 dB.
-        for (parameter, value) in [
-            (kDynamicsProcessorParam_Threshold, -30),
-            (kDynamicsProcessorParam_HeadRoom, 3),
-            (kDynamicsProcessorParam_ExpansionRatio, 1),
-            (kDynamicsProcessorParam_AttackTime, 0.02),
-            (kDynamicsProcessorParam_ReleaseTime, 1),
-            (kDynamicsProcessorParam_OverallGain, 10),
-        ] as [(AudioUnitParameterID, Float)] {
-            AudioUnitSetParameter(stabilizer.audioUnit, parameter, kAudioUnitScope_Global, 0, value, 0)
         }
         connectGraph()
         try engine.start()
@@ -151,12 +137,10 @@ final class SpatialAudio {
     var soundSources: [SoundSource] { capture.soundSources }
 
     /// Connects the renderer and effects at their own 48 kHz; the main mixer converts to the output device's rate.
-    /// The stabilizer comes first so the boost and the limiter work on an even level.
     private func connectGraph() {
         guard let speakers else { return }
         engine.connect(engine.mainMixerNode, to: engine.outputNode, format: nil)
-        engine.connect(speakers.node, to: stabilizer, format: nil)
-        engine.connect(stabilizer, to: eq, format: nil)
+        engine.connect(speakers.node, to: eq, format: nil)
         engine.connect(eq, to: limiter, format: nil)
         engine.connect(limiter, to: engine.mainMixerNode, format: nil)
     }
@@ -196,7 +180,7 @@ final class SpatialAudio {
     }
 
     func setStabilizer(_ on: Bool) {
-        stabilizer.bypass = !on
+        capture.setStabilizer(on)
     }
 
     func setLimiter(_ on: Bool) {
