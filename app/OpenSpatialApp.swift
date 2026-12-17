@@ -67,6 +67,9 @@ enum AppLinks {
     static let separationSource = URL(string: "https://github.com/facebookresearch/demucs")!
     /// The release holding one archive per downloadable room, built by room/export.py.
     static let rooms = URL(string: "https://github.com/dortanes/openspatial/releases/download/rooms-1")!
+    /// The release holding one archive per downloadable head, built by room/heads.py.
+    static let heads = URL(string: "https://github.com/dortanes/openspatial/releases/download/heads-1")!
+    static let headSource = URL(string: "https://sofacoustics.org/data/database/ari/")!
     static let mitLicense = URL(string: "https://opensource.org/license/mit")!
     static let microphoneSettings = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!
     static let cameraSettings = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Camera")!

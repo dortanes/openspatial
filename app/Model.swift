@@ -25,10 +25,12 @@ final class LiveState: ObservableObject {
     /// Metres the listener has moved to the right; negative to the left.
     @Published fileprivate(set) var shift = 0.0
     @Published fileprivate(set) var framesPerSecond = 0
+    /// The speaker playing a test burst now.
+    @Published fileprivate(set) var testSpeaker: SurroundChannel?
 }
 
-/// Where the chosen room is on its way to the speakers.
-enum RoomStatus: Equatable {
+/// Where the chosen room or head is on its way to the speakers.
+enum LoadStatus: Equatable {
     case ready
     /// Download progress from 0 to 1.
     case downloading(Double)
@@ -81,7 +83,14 @@ final class Model: ObservableObject {
     @Published var speakerLevels: [Double] { didSet { audio.setSpeakerLevels(speakerLevels); save() } }
     /// Where the speakers stand; a room not inside the app downloads when chosen.
     @Published var room: Room { didSet { updateRoom(); save() } }
-    @Published private(set) var roomStatus = RoomStatus.ready
+    @Published private(set) var roomStatus = LoadStatus.ready
+    /// Whose ears the speakers are heard with; a head not inside the app downloads when chosen.
+    @Published var head: Head { didSet { updateHead(); save() } }
+    @Published private(set) var headStatus = LoadStatus.ready
+    /// Heads ready without a download, the standard one included.
+    @Published private(set) var availableHeads: Set<Head> = []
+    /// A noise burst walks around the listener in place of the apps' sound, for choosing a head. Not saved.
+    @Published var testSignal = false { didSet { audio.setTestSignal(testSignal) } }
     /// Hertz below which every speaker's bass plays from the subwoofer.
     @Published var crossover: Int { didSet { audio.setCrossover(crossover); save() } }
     /// The subwoofer with its polarity flipped, which cancels bass around the crossover.
@@ -157,6 +166,7 @@ final class Model: ObservableObject {
     private var meterTimer: Timer?
     private var separationTask: Task<Void, Never>?
     private var roomTask: Task<Void, Never>?
+    private var headTask: Task<Void, Never>?
     private let audio = SpatialAudio()
     private let tracker = HeadTracker()
     private let volume = VolumeLink()
@@ -181,6 +191,7 @@ final class Model: ObservableObject {
         separateStems = saved.separateStems
         speakerLevels = saved.speakerLevels
         room = saved.room
+        head = saved.head
         crossover = saved.crossover
         subwooferInverted = saved.subwooferInverted
         channelLayout = saved.channelLayout
@@ -215,6 +226,10 @@ final class Model: ObservableObject {
         updateSeparation()
         if room != .standard {
             updateRoom()
+        }
+        refreshAvailableHeads()
+        if head != .standard {
+            updateHead()
         }
         applyOrientation()
         AudioDevice.observeChanges { [weak self] in
@@ -317,6 +332,7 @@ final class Model: ObservableObject {
         preferences.separateStems = separateStems
         preferences.speakerLevels = speakerLevels
         preferences.room = room
+        preferences.head = head
         preferences.crossover = crossover
         preferences.subwooferInverted = subwooferInverted
         preferences.channelLayout = channelLayout
@@ -458,6 +474,54 @@ final class Model: ObservableObject {
         }
     }
 
+    /// Downloads the chosen head if it isn't here yet, then hands it to the renderer, which crossfades into it.
+    private func updateHead() {
+        headTask?.cancel()
+        let head = self.head
+        headTask = Task { [weak self] in
+            do {
+                if !head.isAvailable {
+                    self?.headStatus = .downloading(0)
+                    try await head.download { fraction in
+                        Task { @MainActor in
+                            if case .downloading = self?.headStatus {
+                                self?.headStatus = .downloading(fraction)
+                            }
+                        }
+                    }
+                    self?.refreshAvailableHeads()
+                }
+                try Task.checkCancellation()
+                self?.headStatus = .loading
+                let filters = try await Self.loadHead(head)
+                try Task.checkCancellation()
+                self?.audio.setHead(filters)
+                self?.headStatus = .ready
+            } catch {
+                guard !Task.isCancelled else { return }
+                let reason = (error as? ModelError)?.message ?? error.localizedDescription
+                self?.headStatus = .failed(String(localized: "error.head \(reason)"))
+            }
+        }
+    }
+
+    /// Deletes a downloaded head; the one in use falls back to the standard head first.
+    func remove(_ head: Head) {
+        if self.head == head {
+            self.head = .standard
+        }
+        try? head.remove()
+        refreshAvailableHeads()
+    }
+
+    private func refreshAvailableHeads() {
+        availableHeads = Set(Head.allCases.filter(\.isAvailable))
+    }
+
+    private nonisolated static func loadHead(_ head: Head) async throws -> HeadFilters {
+        try head.load()
+    }
+
     /// Transforming a room's responses takes a moment, so it happens off the main thread.
     private nonisolated static func loadRoom(_ room: Room) async throws -> RoomFilters {
         try room.load()
@@ -498,6 +562,9 @@ final class Model: ObservableObject {
             ChannelLevel(id: $0, name: $1.0.title, level: Double($1.1))
         }
         live.soundSources = audio.soundSources
+        if live.testSpeaker != audio.testSpeaker {
+            live.testSpeaker = audio.testSpeaker
+        }
         live.deviceLevels = audio.captureDeviceLevels.enumerated().map {
             ChannelLevel(id: $0, name: String(localized: "speakers.deviceChannel \($0 + 1)"), level: Double($1))
         }

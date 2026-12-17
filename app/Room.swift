@@ -67,18 +67,13 @@ enum Room: String, CaseIterable, Codable {
     /// Downloads the room's responses into `folder`.
     func download(progress: @escaping @Sendable (Double) -> Void) async throws {
         guard let digest, let folder else { return }
-        let staging = Download.folder.appending(path: "Rooms/.\(file)-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: staging) }
-        try await Download.unpack(
-            AppLinks.rooms.appending(path: "\(file).zip"),
+        try await Download.replace(
+            folder,
+            with: AppLinks.rooms.appending(path: "\(file).zip"),
             digest: digest,
-            into: staging,
             damaged: String(localized: "error.room.damaged"),
             progress: progress
         )
-        try? FileManager.default.removeItem(at: folder)
-        try FileManager.default.moveItem(at: staging, to: folder)
     }
 
     /// Reads and transforms the room's responses; takes a moment for a hall, so call it away from the main thread.

@@ -64,6 +64,22 @@ enum Download {
         }
     }
 
+    /// Unpacks the archive at `url` into `folder`, replacing what it held only once the archive has unpacked whole.
+    static func replace(
+        _ folder: URL,
+        with url: URL,
+        digest: String,
+        damaged: String,
+        progress: @escaping @Sendable (Double) -> Void
+    ) async throws {
+        let staging = folder.deletingLastPathComponent().appending(path: ".\(folder.lastPathComponent)-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: staging) }
+        try await unpack(url, digest: digest, into: staging, damaged: damaged, progress: progress)
+        try? FileManager.default.removeItem(at: folder)
+        try FileManager.default.moveItem(at: staging, to: folder)
+    }
+
     private static func sha256(of url: URL) throws -> String {
         let file = try FileHandle(forReadingFrom: url)
         defer { try? file.close() }

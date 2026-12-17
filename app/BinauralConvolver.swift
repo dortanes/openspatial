@@ -129,6 +129,43 @@ final class FilterBank {
         re.deallocate()
         im.deallocate()
     }
+
+    /// Summed power of both ears' first `partitions` at the given positions.
+    func energy(positions: [Int], partitions: Int) -> Float {
+        let bins = PackedFFT.bins
+        var total: Float = 0
+        for position in positions {
+            for ear in 0..<2 {
+                for p in 0..<min(partitions, self.partitions) {
+                    let offset = ((position * 2 + ear) * self.partitions + p) * bins
+                    var re: Float = 0, im: Float = 0
+                    vDSP_svesq(self.re + offset, 1, &re, vDSP_Length(bins))
+                    vDSP_svesq(self.im + offset, 1, &im, vDSP_Length(bins))
+                    total += re + im
+                }
+            }
+        }
+        return total
+    }
+}
+
+/// A listener's head without a room: the direct sound of every speaker, which replaces the room's early partitions.
+/// The room's reflections and reverberation stay as measured with its own dummy head.
+final class HeadFilters {
+    /// Direct sound at ear level; nil plays the room's own early partitions, measured with the same head.
+    let ear: FilterBank?
+    /// Direct sound of the height speakers, which no room was measured with.
+    let height: FilterBank
+    /// `RoomFilters.directEnergy` of the head alone, so its direct sound plays at the room's level.
+    let directEnergy: Float
+
+    /// Both rings fit in the early partitions and share the rooms' ring positions.
+    init(ear: FilterBank?, height: FilterBank, reference: FilterBank) {
+        precondition(height.partitions <= BinauralConvolver.earlyPartitions && (ear?.partitions ?? 0) <= BinauralConvolver.earlyPartitions)
+        self.ear = ear
+        self.height = height
+        directEnergy = (ear ?? reference).energy(positions: [30, height.positions - 30], partitions: BinauralConvolver.earlyPartitions)
+    }
 }
 
 /// A room's responses in the frequency domain.
@@ -136,6 +173,8 @@ final class RoomFilters {
     let ring: FilterBank
     let tails: FilterBank?
     let tailAzimuths: [Double]
+    /// Energy of the speaker pair at ±30° in the early partitions, which a head's direct sound is leveled to.
+    let directEnergy: Float
     /// Partitions of the ring followed by those of the tails.
     var partitions: Int { ring.partitions + (tails?.partitions ?? 0) }
 
@@ -144,6 +183,7 @@ final class RoomFilters {
         ring = FilterBank(table: responses.ring)
         tails = responses.tails.map(FilterBank.init)
         tailAzimuths = responses.tailAzimuths
+        directEnergy = ring.energy(positions: [30, ring.positions - 30], partitions: BinauralConvolver.earlyPartitions)
     }
 
     /// The tail measured nearest to a loudspeaker at `azimuth` degrees, clockwise from ahead.
@@ -156,8 +196,9 @@ final class RoomFilters {
 
 /// Uniformly partitioned overlap-save convolution of several mono sources into two ears through one room.
 /// Each source reads the room's ring at its own position, then the tail nearest its loudspeaker; moving a
-/// source or changing the room crossfades to the new responses over one block. A height source takes its direct
-/// sound from the height ring instead, which no room was measured with, and the room's reflections at its azimuth.
+/// source, changing the room or changing the head crossfades to the new responses over one block. The head's rings
+/// replace the room's early partitions, for the height sources always and for the others when the head has its own
+/// ear-level ring, leveled to the room's direct sound; the room's reflections follow at each source's azimuth.
 final class BinauralConvolver {
     static let blockSize = 512
     /// Partitions treated as direct sound and early reflections: the first 10.7 ms at 48 kHz.
@@ -171,20 +212,21 @@ final class BinauralConvolver {
     private let sources: Int
     /// Loudspeaker azimuth of each source, for picking its tail.
     private let azimuths: [Double]
-    /// Direct sound of the height sources, on the same ring positions as the room's ring.
-    private let heightRing: FilterBank?
     private let isHeight: [Bool]
     private let fft = PackedFFT()
-    /// Render thread only: the room in use and the tail of each source in it.
+    /// Render thread only: the room in use, the tail of each source in it, and the head.
     private var room: RoomFilters
     private var tails: [Int]
+    private var head: HeadFilters?
     private let nextRoom = OSAllocatedUnfairLock<(filters: RoomFilters, tails: [Int])?>(initialState: nil)
+    private let nextHead = OSAllocatedUnfairLock<HeadFilters?>(initialState: nil)
     /// Per source: input spectra ring of [slot][bin].
     private let inputRe, inputIm: [UnsafeMutablePointer<Float>]
     /// Per source: the previous and current input block.
     private let history: [UnsafeMutablePointer<Float>]
     private let accRe, accIm: UnsafeMutablePointer<Float>
     private let lateRe, lateIm: UnsafeMutablePointer<Float>
+    private let headRe, headIm: UnsafeMutablePointer<Float>
     private let time: UnsafeMutablePointer<Float>
     private let fadeLeft, fadeRight: UnsafeMutablePointer<Float>
     private let ramp: UnsafeMutablePointer<Float>
@@ -196,15 +238,15 @@ final class BinauralConvolver {
     private var slot = 0
 
     /// One source per loudspeaker azimuth, in degrees clockwise from ahead. Sources marked in `isHeight` play their
-    /// direct sound through `heightRing`, which fits in the early partitions; without it they play at ear level.
-    init(room: RoomFilters, azimuths: [Double], isHeight: [Bool], heightRing: FilterBank?) {
+    /// direct sound through the head's height ring; without a head they play at ear level.
+    init(room: RoomFilters, azimuths: [Double], isHeight: [Bool], head: HeadFilters?) {
         let block = BinauralConvolver.blockSize
         precondition(room.partitions <= Self.capacity && isHeight.count == azimuths.count)
-        precondition(heightRing.map { $0.positions == room.ring.positions && $0.partitions <= Self.earlyPartitions } ?? true)
+        precondition(head.map { $0.height.positions == room.ring.positions } ?? true)
         self.room = room
         self.azimuths = azimuths
         self.isHeight = isHeight
-        self.heightRing = heightRing
+        self.head = head
         tails = azimuths.map(room.tail(nearest:))
         sources = azimuths.count
         inputRe = azimuths.map { _ in Self.zeroed(Self.capacity * block) }
@@ -214,6 +256,8 @@ final class BinauralConvolver {
         accIm = Self.zeroed(block)
         lateRe = Self.zeroed(block)
         lateIm = Self.zeroed(block)
+        headRe = Self.zeroed(block)
+        headIm = Self.zeroed(block)
         time = Self.zeroed(2 * block)
         fadeLeft = Self.zeroed(block)
         fadeRight = Self.zeroed(block)
@@ -229,7 +273,7 @@ final class BinauralConvolver {
     }
 
     deinit {
-        for pointer in inputRe + inputIm + history + [accRe, accIm, lateRe, lateIm, time, fadeLeft, fadeRight, ramp] {
+        for pointer in inputRe + inputIm + history + [accRe, accIm, lateRe, lateIm, headRe, headIm, time, fadeLeft, fadeRight, ramp] {
             pointer.deallocate()
         }
         current.deallocate()
@@ -247,6 +291,12 @@ final class BinauralConvolver {
         precondition(filters.partitions <= Self.capacity && filters.ring.positions == room.ring.positions)
         let tails = azimuths.map(filters.tail(nearest:))
         nextRoom.withLock { $0 = (filters, tails) }
+    }
+
+    /// Changes the head at the next block, crossfading into it. Safe from any thread.
+    func setHead(_ filters: HeadFilters) {
+        precondition(filters.height.positions == room.ring.positions)
+        nextHead.withLock { $0 = filters }
     }
 
     /// Scales the room's late reverberation; 1 keeps the measured room. Safe from any thread.
@@ -273,10 +323,17 @@ final class BinauralConvolver {
             defer { waiting = nil }
             return waiting
         } ?? nil
-        if moved || changed != nil {
+        let changedHead = nextHead.withLockIfAvailable { waiting in
+            defer { waiting = nil }
+            return waiting
+        } ?? nil
+        if moved || changed != nil || changedHead != nil {
             if let changed {
                 room = changed.filters
                 tails = changed.tails
+            }
+            if let changedHead {
+                head = changedHead
             }
             render(room: room, tails: tails, positions: next, outLeft: fadeLeft, outRight: fadeRight)
             for i in 0..<block {
@@ -318,18 +375,25 @@ final class BinauralConvolver {
         accIm.update(repeating: 0, count: bins)
         lateRe.update(repeating: 0, count: bins)
         lateIm.update(repeating: 0, count: bins)
+        headRe.update(repeating: 0, count: bins)
+        headIm.update(repeating: 0, count: bins)
         var gain = Float(bitPattern: lateGain.load(ordering: .relaxed))
         let used = gain == 0 ? min(room.partitions, Self.earlyPartitions) : room.partitions
         let ring = room.ring
         for source in 0..<sources {
+            let headBank = isHeight[source] ? head?.height : head?.ear
             for p in 0..<used {
                 let x = ((slot - p + Self.capacity) % Self.capacity) * bins
                 let early = p < Self.earlyPartitions
+                if early, let headBank {
+                    if p < headBank.partitions {
+                        let h = ((positions[source] * 2 + ear) * headBank.partitions + p) * bins
+                        accumulate(inputRe[source] + x, inputIm[source] + x, headBank.re + h, headBank.im + h, into: headRe, headIm)
+                    }
+                    continue
+                }
                 let bank: FilterBank, response: Int, partition: Int
-                if early, isHeight[source], let heightRing {
-                    guard p < heightRing.partitions else { continue }
-                    (bank, response, partition) = (heightRing, positions[source], p)
-                } else if p < ring.partitions {
+                if p < ring.partitions {
                     (bank, response, partition) = (ring, positions[source], p)
                 } else if let tailBank = room.tails {
                     (bank, response, partition) = (tailBank, tails[source], p - ring.partitions)
@@ -343,6 +407,11 @@ final class BinauralConvolver {
         // Scaling the packed spectrum by a real gain also scales its DC and Nyquist values correctly.
         vDSP_vsma(lateRe, 1, &gain, accRe, 1, accRe, 1, vDSP_Length(bins))
         vDSP_vsma(lateIm, 1, &gain, accIm, 1, accIm, 1, vDSP_Length(bins))
+        if let head, head.directEnergy > 0 {
+            var level = (room.directEnergy / head.directEnergy).squareRoot()
+            vDSP_vsma(headRe, 1, &level, accRe, 1, accRe, 1, vDSP_Length(bins))
+            vDSP_vsma(headIm, 1, &level, accIm, 1, accIm, 1, vDSP_Length(bins))
+        }
         fft.inverse(re: accRe, im: accIm, into: time)
         var factor = PackedFFT.roundTripScale
         vDSP_vsmul(time + block, 1, &factor, out, 1, vDSP_Length(block))
@@ -397,12 +466,12 @@ final class BinauralPlayer {
         room: RoomFilters,
         azimuths: [Double],
         isHeight: [Bool],
-        heightRing: FilterBank?,
+        head: HeadFilters?,
         source: BlockSource,
         downmix: [(left: Float, right: Float)]
     ) {
         precondition(downmix.count == azimuths.count)
-        convolver = BinauralConvolver(room: room, azimuths: azimuths, isHeight: isHeight, heightRing: heightRing)
+        convolver = BinauralConvolver(room: room, azimuths: azimuths, isHeight: isHeight, head: head)
         self.source = source
         sources = azimuths.count
         downmixLeft = downmix.map(\.left)
@@ -442,6 +511,10 @@ final class BinauralPlayer {
 
     func setLateGain(_ gain: Float) {
         convolver.setLateGain(gain)
+    }
+
+    func setHead(_ head: HeadFilters) {
+        convolver.setHead(head)
     }
 
     /// Sets a linear gain for each source in order; sources beyond the list keep unity gain.

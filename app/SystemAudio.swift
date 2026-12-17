@@ -277,6 +277,7 @@ final class SystemCapture: BlockSource {
     private let crossover = BassCrossover()
     private let stabilizer = Stabilizer()
     private let voiceBooster = VoiceBooster()
+    private let testSignal = TestSignal()
     private let sounds = SoundSources()
 
     /// The sounds that stand out in the input and where they come from.
@@ -337,6 +338,14 @@ final class SystemCapture: BlockSource {
     func setStabilizer(_ on: Bool) {
         stabilizer.setEnabled(on)
     }
+
+    /// Plays a noise burst from each speaker in turn in place of the input while on.
+    func setTestSignal(_ on: Bool) {
+        testSignal.setEnabled(on)
+    }
+
+    /// The speaker playing a test burst now, or nil between bursts and while the test is off.
+    var testSpeaker: SurroundChannel? { testSignal.currentSpeaker }
 
     func setVoiceBooster(enabled: Bool, automatic: Bool, decibels: Double) {
         voiceBooster.set(enabled: enabled, automatic: automatic, decibels: decibels)
@@ -529,7 +538,9 @@ final class SystemCapture: BlockSource {
         placeFivePointOneSurrounds(planes, frames: block)
         classify(planes, sources: sources, frames: block)
         sounds.analyze(planes)
-        let fill = fillEnabled.load(ordering: .relaxed)
+        // After the stabilizer and the classifiers, which must not change it, and without upmixing, which would spread it.
+        let testing = testSignal.process(planes, sources: sources, frames: block)
+        let fill = fillEnabled.load(ordering: .relaxed) && !testing
         if fill, stereoBlocks >= Self.emptyAfter, let separator {
             // Separated stereo plays about two seconds late, through silences too; the speakers stay quiet until it starts.
             if separator.process(planes + Self.frontLeft * block, planes + Self.frontRight * block) {

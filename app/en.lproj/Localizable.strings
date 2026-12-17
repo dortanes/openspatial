@@ -40,6 +40,24 @@
 "settings.sound" = "Sound";
 "settings.speakers" = "Speakers";
 "settings.tracking" = "Head tracking";
+"settings.head" = "Head";
+"settings.head.test" = "Test sound";
+"settings.head.test.detail" = "A burst of noise walks around you, then above you. Switch heads while it plays and keep the one that puts each burst where its speaker stands.";
+"settings.head.test.playing %@" = "Playing from %@";
+"settings.head.test.play" = "Play";
+"settings.head.test.stop" = "Stop";
+"settings.head.list" = "Head";
+"settings.head.list.detail" = "Everyone hears direction through their own ears. Heads other than Standard download, about 0.7 MB each, when you choose them.";
+"settings.head.downloading %lld" = "Downloading the head, %lld%%";
+"settings.head.loading" = "Preparing the head";
+"settings.head.notDownloaded" = "Downloads when you choose it";
+"settings.head.removeDownloads" = "Remove other downloaded heads";
+"head.standard" = "Standard";
+"head.numbered %lld" = "Head %lld";
+"head.width.standard" = "the head the rooms were recorded with";
+"head.width.narrow" = "narrower";
+"head.width.average" = "average width";
+"head.width.wide" = "wider";
 "settings.about" = "About";
 
 /* General */
@@ -166,6 +184,8 @@
 "about.notice.room.body" = "The rooms come from the WDR Spatial Audio Impulse Response Compilation by TH Köln (P. Stade, B. Bernschütz, M. Rühl, 2012), and No room and the height speakers from the Neumann KU 100 far-field HRIRs by B. Bernschütz, TH Köln, both licensed under CC BY-SA 3.0. Changes: converted, equalized, re-aimed around the listener and shortened.";
 "about.notice.room.source" = "Measurements";
 "about.notice.room.license" = "CC BY-SA 3.0";
+"about.notice.head.title" = "Head measurements";
+"about.notice.head.body" = "Heads other than Standard come from the ARI HRTF database by the Acoustics Research Institute, Austrian Academy of Sciences, licensed under CC BY-SA 3.0. Changes: picked, interpolated to every degree, equalized and shortened. A head is downloaded when you choose it.";
 "about.notice.separation.title" = "Separation model";
 "about.notice.separation.body" = "AI surround uses the vocals model of HT-Demucs by Meta Platforms, Inc., licensed under the MIT License. Changes: rewritten to run on the Neural Engine. It is downloaded when you turn AI surround on.";
 "about.notice.separation.source" = "Model source";
@@ -181,6 +201,8 @@
 "error.outputDevice %@" = "Sound can't play on this device: %@";
 "error.room %@" = "The room can't load, so the speakers stay where they were. %@";
 "error.room.damaged" = "The downloaded room doesn't match the published one. Pick another room, then this one again, to download it anew.";
+"error.head %@" = "The head can't load, so you keep hearing with the previous one. %@";
+"error.head.damaged" = "The downloaded head doesn't match the published one. Pick another head, then this one again, to download it anew.";
 "error.separation %@" ="AI surround can't start, so stereo spreads without it. %@";
 "error.separation.damaged" = "The downloaded model doesn't match the published one. Turn AI surround off and on to download it again.";
 "error.sampleRate %@ %lld" = "Set %@ to %lld Hz in Audio MIDI Setup.";

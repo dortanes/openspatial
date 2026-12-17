@@ -3,10 +3,10 @@ import ServiceManagement
 import SwiftUI
 
 enum SettingsPane: String, Identifiable {
-    case general, sound, effects, speakers, room, headTracking, permissions, about
+    case general, sound, effects, speakers, room, head, headTracking, permissions, about
 
     /// The sidebar in the order sound travels: the app, what it does to the sound, the space it is heard in, the system.
-    static let groups: [[SettingsPane]] = [[.general], [.sound, .effects, .speakers], [.room, .headTracking], [.permissions, .about]]
+    static let groups: [[SettingsPane]] = [[.general], [.sound, .effects, .speakers], [.room, .head, .headTracking], [.permissions, .about]]
 
     var id: Self { self }
 
@@ -17,6 +17,7 @@ enum SettingsPane: String, Identifiable {
         case .effects: "settings.effects"
         case .speakers: "settings.speakers"
         case .room: "settings.sound.room"
+        case .head: "settings.head"
         case .headTracking: "settings.tracking"
         case .permissions: "settings.permissions"
         case .about: "settings.about"
@@ -30,6 +31,7 @@ enum SettingsPane: String, Identifiable {
         case .effects: "slider.horizontal.3"
         case .speakers: "hifispeaker.2"
         case .room: "cube.transparent"
+        case .head: "ear"
         case .headTracking: "face.smiling"
         case .permissions: "hand.raised"
         case .about: "info.circle"
@@ -63,6 +65,7 @@ struct SettingsView: View {
             case .effects: EffectsPane(model: model)
             case .speakers: SpeakersPane(model: model, live: live)
             case .room: RoomPane(model: model)
+            case .head: HeadPane(model: model, live: live)
             case .headTracking: HeadTrackingPane(model: model, live: live)
             case .permissions: PermissionsPane()
             case .about: AboutPane()
@@ -248,6 +251,90 @@ private struct RoomPane: View {
         case .downloading(let fraction): Text("settings.sound.room.downloading \(Int(fraction * 100))")
         case .loading: Text("settings.sound.room.loading")
         case .failed(let message): Text(verbatim: message).foregroundStyle(.orange)
+        }
+    }
+}
+
+/// Choosing whose ears the speakers are heard with: a test sound walks around the listener while they switch heads,
+/// and the radio list moves with the arrow keys, so heads compare without leaving the keyboard.
+private struct HeadPane: View {
+    @ObservedObject var model: Model
+    @ObservedObject var live: LiveState
+
+    var body: some View {
+        Form {
+            Section {
+                LabeledContent {
+                    Button(model.testSignal ? "settings.head.test.stop" : "settings.head.test.play") {
+                        model.testSignal.toggle()
+                    }
+                } label: {
+                    Text("settings.head.test")
+                    if model.testSignal, let speaker = live.testSpeaker {
+                        Text("settings.head.test.playing \(speaker.title)")
+                    } else {
+                        Text("settings.head.test.detail")
+                    }
+                }
+            }
+            Section {
+                Picker(selection: $model.head) {
+                    ForEach(Head.allCases, id: \.self) { head in
+                        HeadRow(head: head, isAvailable: model.availableHeads.contains(head)).tag(head)
+                    }
+                } label: {
+                    Text("settings.head.list")
+                    statusDetail
+                }
+                .pickerStyle(.radioGroup)
+                if model.availableHeads.contains(where: { $0 != .standard && $0 != model.head }) {
+                    Button("settings.head.removeDownloads") {
+                        for head in model.availableHeads where head != .standard && head != model.head {
+                            model.remove(head)
+                        }
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .navigationTitle(SettingsPane.head.title)
+        // The test replaces the apps' sound, so it never outlives the pane that started it.
+        .onDisappear { model.testSignal = false }
+    }
+
+    private var statusDetail: Text {
+        switch model.headStatus {
+        case .ready: Text("settings.head.list.detail")
+        case .downloading(let fraction): Text("settings.head.downloading \(Int(fraction * 100))")
+        case .loading: Text("settings.head.loading")
+        case .failed(let message): Text(verbatim: message).foregroundStyle(.orange)
+        }
+    }
+}
+
+private struct HeadRow: View {
+    let head: Head
+    let isAvailable: Bool
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(verbatim: head.title)
+            Text(width).foregroundStyle(.secondary)
+            if !isAvailable {
+                Image(systemName: "arrow.down.circle")
+                    .foregroundStyle(.secondary)
+                    .help("settings.head.notDownloaded")
+                    .accessibilityLabel("settings.head.notDownloaded")
+            }
+        }
+    }
+
+    private var width: LocalizedStringKey {
+        switch head.width {
+        case nil: "head.width.standard"
+        case .narrow: "head.width.narrow"
+        case .average: "head.width.average"
+        case .wide: "head.width.wide"
         }
     }
 }
@@ -485,6 +572,11 @@ private struct AboutPane: View {
                     title: "about.notice.room.title",
                     body: "about.notice.room.body",
                     links: [("about.notice.room.source", AppLinks.roomSource), ("about.notice.room.license", AppLinks.roomLicense)]
+                )
+                notice(
+                    title: "about.notice.head.title",
+                    body: "about.notice.head.body",
+                    links: [("about.notice.room.source", AppLinks.headSource), ("about.notice.room.license", AppLinks.roomLicense)]
                 )
                 notice(
                     title: "about.notice.separation.title",

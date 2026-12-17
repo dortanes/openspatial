@@ -34,6 +34,7 @@
 - **Speakers that stay put.** With head tracking on, your Mac's camera follows your head, so the front stays in front.
 - **Surround from stereo.** Stereo spreads to every speaker around you, and 5.1 gets its missing back speakers.
 - **AI surround.** Pulls the voice out of stereo and puts it in front of you, the way a center speaker does in a cinema.
+- **Hear with your ears.** Play a test sound that walks around you and pick, from nine heads, the one that places it right.
 - **Pick the room.** Two studio control rooms, a small and a large concert hall, or no room at all.
 - **Louder and even.** Boost quiet apps, even out loud and quiet scenes, and shape the tone.
 - **See the sound.** Watch the speakers play and where each sound comes from in a 3D view of the room.
@@ -74,12 +75,13 @@ Tips:
 - If the front isn't where your screen is, look at the screen and click **Center on current position** in **Settings → Head tracking**.
 - **Settings → Speakers** plays each speaker on its own, so you can check where it sits and set its level.
 - **3D view** in the menu bar panel shows the room live.
+- If sound seems inside your head or the front sounds behind you, open **Settings → Head**, click **Play** and switch heads with the arrow keys until each burst comes from its speaker.
 - For Atmos in Apple Music, set **Dolby Atmos** to **Always On** in Apple Music's **Settings → Playback**.
 - For Windows games in 7.1, set **Channel layout** to **Windows** in **Settings → Speakers**. Then open the bottle's Wine configuration, go to **Audio**, select OpenSpatial under **Speaker configuration** and set **Speakers** to **7.1 Surround**. This needs Wine 11.7 or later and has been tested only with CrossOver Preview.
 
 ## Privacy
 
-Sound and camera frames never leave your Mac, and camera frames are never stored. OpenSpatial goes online only to download the AI surround model when you turn it on and a room when you choose it. The Safari extension runs only on netflix.com and changes nothing but the sound format Netflix is asked for. Without the camera, everything but head tracking works.
+Sound and camera frames never leave your Mac, and camera frames are never stored. OpenSpatial goes online only to download the AI surround model when you turn it on, and a room or a head when you choose it. The Safari extension runs only on netflix.com and changes nothing but the sound format Netflix is asked for. Without the camera, everything but head tracking works.
 
 ## Build from source
 
@@ -98,6 +100,7 @@ open app/build/OpenSpatial.app
 
 - Audio driver: [BlackHole](https://github.com/ExistentialAudio/BlackHole) by Existential Audio, GPL-3.0.
 - Rooms: WDR Spatial Audio Impulse Response Compilation by TH Köln (P. Stade, B. Bernschütz, M. Rühl, 2012), and for No room and the height speakers the Neumann KU 100 far-field HRIRs by B. Bernschütz, TH Köln, both [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/), from the [SOFA database](https://sofacoustics.org/data/database/thk/); converted, equalized, re-aimed around the listener and shortened.
+- Heads: [ARI HRTF database](https://sofacoustics.org/data/database/ari/) by the Acoustics Research Institute, Austrian Academy of Sciences, [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/); picked, interpolated to every degree, equalized and shortened.
 - AI surround model: [HT-Demucs](https://github.com/facebookresearch/demucs) by Meta Platforms, MIT.
 
 ## Community

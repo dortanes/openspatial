@@ -26,6 +26,7 @@ struct Preferences: Codable {
     /// Decibels per speaker, in `SurroundChannel` order.
     var speakerLevels = Array(repeating: 0.0, count: SurroundChannel.allCases.count)
     var room = Room.standard
+    var head = Head.standard
     /// Hertz, within `BassCrossover.frequencies`.
     var crossover = BassCrossover.standardFrequency
     var subwooferInverted = false
@@ -67,6 +68,8 @@ struct Preferences: Codable {
             : defaults.speakerLevels
         // A room this version doesn't know falls back to the standard one.
         room = (try? values.decodeIfPresent(Room.self, forKey: .room)) ?? defaults.room
+        // A head this version doesn't know falls back to the standard one.
+        head = (try? values.decodeIfPresent(Head.self, forKey: .head)) ?? defaults.head
         let crossover = try values.decodeIfPresent(Int.self, forKey: .crossover)
         self.crossover = crossover.flatMap { BassCrossover.frequencies.contains($0) ? $0 : nil } ?? defaults.crossover
         subwooferInverted = try values.decodeIfPresent(Bool.self, forKey: .subwooferInverted) ?? defaults.subwooferInverted

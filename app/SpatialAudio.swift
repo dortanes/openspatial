@@ -26,6 +26,8 @@ final class SpatialAudio {
     /// The rooms handed to the renderer lately, newest last. The render thread lets go of a room when it switches
     /// to the next one, so they are released here instead, on the main thread, after it has moved on.
     private var rooms: [RoomFilters] = []
+    /// The heads handed to the renderer lately, kept for the same reason as `rooms`.
+    private var heads: [HeadFilters] = []
 
     var hasMeasuredRoom: Bool { speakers != nil }
 
@@ -34,20 +36,34 @@ final class SpatialAudio {
         let capture = self.capture
         let room = try? Room.standard.load()
         ringPositions = room?.ring.positions
-        // Without the height ring in the bundle, the height speakers play at ear level.
-        let heightRing = Bundle.main.resourceURL.flatMap { try? RoomResponses.load("height", from: $0) }.map { FilterBank(table: $0.ring) }
+        // Without the standard head's height ring in the bundle, the height speakers play at ear level.
+        let head = try? Head.standard.load()
         speakers = room.map { room in
             BinauralPlayer(
                 room: room,
                 azimuths: SurroundChannel.allCases.map(\.azimuth),
                 isHeight: SurroundChannel.allCases.map(\.isHeight),
-                heightRing: heightRing,
+                head: head,
                 source: capture,
                 downmix: SurroundChannel.allCases.map(\.stereoDownmix)
             )
         }
         rooms = room.map { [$0] } ?? []
+        heads = head.map { [$0] } ?? []
     }
+
+    /// Hears the speakers with another head, crossfading at the next block.
+    func setHead(_ head: HeadFilters) {
+        speakers?.setHead(head)
+        heads = (heads + [head]).suffix(3)
+    }
+
+    /// Plays a noise burst from each speaker in turn in place of the apps' sound while on.
+    func setTestSignal(_ on: Bool) {
+        capture.setTestSignal(on)
+    }
+
+    var testSpeaker: SurroundChannel? { capture.testSpeaker }
 
     /// Moves the speakers into another room, crossfading at the next block.
     func setRoom(_ room: RoomFilters) {
