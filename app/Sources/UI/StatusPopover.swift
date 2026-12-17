@@ -3,20 +3,26 @@ import SwiftUI
 /// The panel that opens from the menu bar icon: what is playing, an on/off switch and the way to settings.
 struct StatusPopover: View {
     @ObservedObject var model: Model
+    let live: LiveState
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text("app.name").font(.headline)
-                Spacer()
-                Toggle("popover.enabled", isOn: $model.enabled)
-                    .toggleStyle(.switch)
-                    .labelsHidden()
-            }
+            ListeningMap(model: model, live: live)
             VStack(alignment: .leading, spacing: 8) {
-                status(headphones, symbol: "headphones")
+                // The master switch heads the block it governs: the rows below follow it.
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("popover.enabled").font(.headline)
+                        Text(verbatim: headphones).font(.callout).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Toggle("popover.enabled", isOn: $model.enabled)
+                        .toggleStyle(.switch)
+                        .labelsHidden()
+                }
+                Divider()
                 HStack {
                     if separating {
                         Label {
@@ -44,6 +50,10 @@ struct StatusPopover: View {
                         .disabled(!model.enabled || model.cameraDenied)
                 }
             }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            // Sets what plays apart from the picture of it above.
+            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
             if let notice {
                 Text(verbatim: notice)
                     .font(.callout)
@@ -54,7 +64,6 @@ struct StatusPopover: View {
                 Button("popover.installDriver") { Task { await model.installDriver() } }
                     .disabled(model.installingDriver)
             }
-            Divider()
             HStack(spacing: 8) {
                 Button {
                     open(SettingsView.windowID)
@@ -69,16 +78,17 @@ struct StatusPopover: View {
                 Button {
                     NSApplication.shared.terminate(nil)
                 } label: {
-                    Label("popover.quit", systemImage: "power").labelStyle(.iconOnly)
+                    Text("popover.quit.short")
                 }
                 .help("popover.quit")
             }
             .lineLimit(1)
             .buttonStyle(.bordered)
-            .controlSize(.large)
         }
         .padding(16)
         .frame(width: 300)
+        .onAppear { live.panelOpen = true }
+        .onDisappear { live.panelOpen = false }
     }
 
     private func open(_ window: String) {

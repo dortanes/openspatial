@@ -6,7 +6,7 @@ struct OpenSpatialApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            StatusPopover(model: model)
+            StatusPopover(model: model, live: model.live)
         } label: {
             Image(nsImage: Self.menuBarIcon)
         }

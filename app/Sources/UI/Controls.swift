@@ -5,7 +5,8 @@ struct LevelBar: View {
     /// Linear peak level, 0 to 1.
     let level: Double
 
-    private var fraction: Double {
+    /// Where a linear peak level sits on the meter's scale, 0 to 1.
+    static func fraction(_ level: Double) -> Double {
         guard level > 0 else { return 0 }
         return min(max((20 * log10(level) + 60) / 60, 0), 1)
     }
@@ -14,7 +15,7 @@ struct LevelBar: View {
         GeometryReader { geometry in
             ZStack(alignment: .leading) {
                 Capsule().fill(.quaternary)
-                Capsule().fill(.tint).frame(width: geometry.size.width * fraction)
+                Capsule().fill(.tint).frame(width: geometry.size.width * Self.fraction(level))
             }
         }
         .frame(height: 6)

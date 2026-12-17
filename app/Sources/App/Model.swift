@@ -27,6 +27,8 @@ final class LiveState: ObservableObject {
     @Published fileprivate(set) var framesPerSecond = 0
     /// The speaker playing a test burst now.
     @Published fileprivate(set) var testSpeaker: SurroundChannel?
+    /// Set by the menu bar panel while it is open; its window sits above the normal level.
+    var panelOpen = false
 }
 
 /// Where the chosen room or head is on its way to the speakers.
@@ -568,10 +570,11 @@ final class Model: ObservableObject {
         }
     }
 
-    /// Whether a window of the app is on screen. A closed window keeps its views, which would otherwise
-    /// lay out again on every live update. The menu bar icon and panel live in windows above the normal level.
+    /// Whether the menu bar panel or a window of the app is on screen. A closed window keeps its views, which would
+    /// otherwise lay out again on every live update. The menu bar icon and panel live in windows above the normal
+    /// level, so the panel reports itself.
     private var showsLiveValues: Bool {
-        NSApplication.shared.windows.contains {
+        live.panelOpen || NSApplication.shared.windows.contains {
             $0.level == .normal && $0.isVisible && $0.occlusionState.contains(.visible)
         }
     }

@@ -9,6 +9,7 @@
 "popover.stage" = "3D view";
 "stage.title" = "OpenSpatial 3D View";
 "popover.quit" = "Quit OpenSpatial";
+"popover.quit.short" = "Quit";
 "status.headphones %@" = "Playing through %@";
 "status.noHeadphones" = "No headphones found";
 "status.off" = "Spatial sound is off; apps play as plain stereo";
@@ -24,6 +25,8 @@
 "status.tracking.following" = "Following your head";
 "status.tracking.searching" = "Looking for your face";
 "status.tracking.noCamera" = "Head tracking needs camera access";
+"map.playing %@" = "Speakers playing: %@";
+"map.silent" = "No speaker is playing";
 "notice.noDriver" = "OpenSpatial needs its audio driver to hear your apps.";
 "popover.installDriver" = "Install driver";
 "driver.installing" = "Installing the audio driver…";
