@@ -160,11 +160,11 @@
 "about.support" = "Support me";
 "about.notices" = "Notices";
 "about.notice.driver.title" = "Audio driver";
-"about.notice.driver.body" = "The OpenSpatial audio driver is a modified version of BlackHole by Existential Audio Inc., licensed under the GNU General Public License version 3. Changes: renamed, eight channels and a 7.1 speaker layout.";
+"about.notice.driver.body" = "The OpenSpatial audio driver is a modified version of BlackHole by Existential Audio Inc., licensed under the GNU General Public License version 3. Changes: renamed, twelve channels and a 7.1.4 speaker layout.";
 "about.notice.driver.source" = "Driver source";
 "about.notice.driver.license" = "GPL-3.0";
 "about.notice.room.title" = "Room measurements";
-"about.notice.room.body" = "The rooms come from the WDR Spatial Audio Impulse Response Compilation by TH Köln (P. Stade, B. Bernschütz, M. Rühl, 2012), and No room from the Neumann KU 100 far-field HRIRs by B. Bernschütz, TH Köln, both licensed under CC BY-SA 3.0. Changes: converted, equalized, re-aimed around the listener and shortened.";
+"about.notice.room.body" = "The rooms come from the WDR Spatial Audio Impulse Response Compilation by TH Köln (P. Stade, B. Bernschütz, M. Rühl, 2012), and No room and the height speakers from the Neumann KU 100 far-field HRIRs by B. Bernschütz, TH Köln, both licensed under CC BY-SA 3.0. Changes: converted, equalized, re-aimed around the listener and shortened.";
 "about.notice.room.source" = "Measurements";
 "about.notice.room.license" = "CC BY-SA 3.0";
 "about.notice.separation.title" = "Separation model";
