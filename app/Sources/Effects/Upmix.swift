@@ -202,6 +202,10 @@ final class SpeakerFiller {
     private static let sideRight = SurroundChannel.allCases.firstIndex(of: .sideRight)!
     private static let backLeft = SurroundChannel.allCases.firstIndex(of: .backLeft)!
     private static let backRight = SurroundChannel.allCases.firstIndex(of: .backRight)!
+    private static let topFrontLeft = SurroundChannel.allCases.firstIndex(of: .topFrontLeft)!
+    private static let topFrontRight = SurroundChannel.allCases.firstIndex(of: .topFrontRight)!
+    private static let topBackLeft = SurroundChannel.allCases.firstIndex(of: .topBackLeft)!
+    private static let topBackRight = SurroundChannel.allCases.firstIndex(of: .topBackRight)!
 
     /// Diffuse feeds trail the speakers in front of them so the image stays put: 5 ms, then 10 ms.
     private static let shortDelay = 240
@@ -209,9 +213,12 @@ final class SpeakerFiller {
     /// Splitting a signal between two speakers gives each half its power.
     private static let half: Float = 0.707
 
-    /// The diffuse part of a stereo pair reaches each side and back speaker through its own velvet-noise
-    /// decorrelator: one tap of random sign per millisecond for 30 ms, decaying about 37 dB, so the four speakers carry
-    /// four unrelated versions of the room rather than delayed copies of one signal. Samples at 48 kHz.
+    /// Each channel's diffuse part splits between four speakers, its side, back and the two heights above them.
+    private static let quarter: Float = 0.5
+
+    /// The diffuse part of a stereo pair reaches each side, back and height speaker through its own velvet-noise
+    /// decorrelator: one tap of random sign per millisecond for 30 ms, decaying about 37 dB, so the eight speakers
+    /// carry eight unrelated versions of the room rather than delayed copies of one signal. Samples at 48 kHz.
     private static let decorrelatorTaps = 30
     private static let decorrelatorSegment = 48
     private static let decorrelatorDecay: Float = 336
@@ -219,6 +226,10 @@ final class SpeakerFiller {
     private static let sideRightTaps = decorrelator(seed: 2, onset: shortDelay)
     private static let backLeftTaps = decorrelator(seed: 3, onset: longDelay)
     private static let backRightTaps = decorrelator(seed: 4, onset: longDelay)
+    private static let topFrontLeftTaps = decorrelator(seed: 5, onset: shortDelay)
+    private static let topFrontRightTaps = decorrelator(seed: 6, onset: shortDelay)
+    private static let topBackLeftTaps = decorrelator(seed: 7, onset: longDelay)
+    private static let topBackRightTaps = decorrelator(seed: 8, onset: longDelay)
     private static let diffuseHistory = longDelay + decorrelatorTaps * decorrelatorSegment
 
     private let block = BinauralConvolver.blockSize
@@ -233,8 +244,8 @@ final class SpeakerFiller {
     private let vocals = PairSplitter(commonFocus: 0.5)
     private let accompaniment = PairSplitter(widens: true)
 
-    /// Stereo in the front pair to all seven speakers: common content to the center, the rest to the fronts
-    /// except what sits far to one side, which plays from that side, and the diffuse part to the sides and the back.
+    /// Stereo in the front pair to every speaker: common content to the center, the rest to the fronts except what
+    /// sits far to one side, which plays from that side, and the diffuse part to the sides, the back and the heights.
     func spreadStereo(_ sources: UnsafeMutablePointer<Float>) {
         stereo.split(plane(sources, Self.frontLeft), plane(sources, Self.frontRight))
         plane(sources, Self.frontLeft).update(from: stereo.left, count: block)
@@ -272,8 +283,8 @@ final class SpeakerFiller {
         vDSP_vadd(plane(sources, Self.sideRight), 1, pair.wideRight, 1, plane(sources, Self.sideRight), 1, n)
     }
 
-    /// The diffuse part of a split pair to the sides and, later, the back, each through its own decorrelator;
-    /// the onsets keep the image in front.
+    /// The diffuse part of a split pair to the sides and the heights above them and, later, the back and the heights
+    /// above it, each through its own decorrelator; the onsets keep the image in front.
     private func placeDiffuse(of pair: PairSplitter, in sources: UnsafeMutablePointer<Float>) {
         stereoDiffuseLeft.push(pair.diffuseLeft)
         stereoDiffuseRight.push(pair.diffuseRight)
@@ -282,6 +293,10 @@ final class SpeakerFiller {
             (stereoDiffuseRight, Self.sideRightTaps, Self.sideRight),
             (stereoDiffuseLeft, Self.backLeftTaps, Self.backLeft),
             (stereoDiffuseRight, Self.backRightTaps, Self.backRight),
+            (stereoDiffuseLeft, Self.topFrontLeftTaps, Self.topFrontLeft),
+            (stereoDiffuseRight, Self.topFrontRightTaps, Self.topFrontRight),
+            (stereoDiffuseLeft, Self.topBackLeftTaps, Self.topBackLeft),
+            (stereoDiffuseRight, Self.topBackRightTaps, Self.topBackRight),
         ] {
             let output = plane(sources, speaker)
             output.update(repeating: 0, count: block)
@@ -291,7 +306,7 @@ final class SpeakerFiller {
         }
     }
 
-    /// Velvet-noise taps after `onset` samples, scaled to the same power as a single tap of `half`.
+    /// Velvet-noise taps after `onset` samples, scaled to the same power as a single tap of `quarter`.
     /// A fixed seed keeps every launch sounding the same.
     private static func decorrelator(seed: UInt64, onset: Int) -> [(delay: Int, gain: Float)] {
         let random = GKMersenneTwisterRandomSource(seed: seed)
@@ -302,7 +317,7 @@ final class SpeakerFiller {
             taps.append((onset + position, sign * exp(-Float(position) / decorrelatorDecay)))
         }
         let power = taps.reduce(0) { $0 + $1.gain * $1.gain }
-        let scale = half / power.squareRoot()
+        let scale = quarter / power.squareRoot()
         return taps.map { ($0.delay, $0.gain * scale) }
     }
 

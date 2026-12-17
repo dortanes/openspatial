@@ -388,7 +388,7 @@ final class SystemCapture: BlockSource {
     /// Worker only: consecutive blocks with sound behind and none on the sides.
     private var fivePointOneBlocks = 0
 
-    /// Feeds speakers the input leaves silent: stereo spreads to all seven, 5.1 gains the back pair;
+    /// Feeds speakers the input leaves silent: stereo spreads to every speaker, 5.1 gains the back pair;
     /// full 7.1 always plays as it arrives.
     func setFill(_ on: Bool) {
         fillEnabled.store(on, ordering: .relaxed)

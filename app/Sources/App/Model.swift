@@ -76,7 +76,7 @@ final class Model: ObservableObject {
     @Published var voiceBoostAutomatic: Bool { didSet { applyVoiceBooster(); save() } }
     @Published var voiceBoost: Double { didSet { applyVoiceBooster(); save() } }
     @Published var limiter: Bool { didSet { audio.setLimiter(limiter); save() } }
-    /// Feeds speakers system audio leaves silent: stereo spreads to all seven, 5.1 gains the back pair.
+    /// Feeds speakers system audio leaves silent: stereo spreads to every speaker, 5.1 gains the back pair.
     @Published var fillSpeakers: Bool { didSet { audio.setFill(fillSpeakers); save() } }
     /// Splits stereo into the voice and the rest with a downloaded model before spreading it.
     @Published var separateStems: Bool { didSet { updateSeparation(); save() } }
