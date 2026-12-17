@@ -17,14 +17,14 @@ The app carries the driver and installs it on launch whenever the installed one 
 
 The app also carries the Safari web extension in `safari`, which makes Netflix send surround sound. Safari doesn't load an ad-hoc signed extension, so to try it, build with your signing identity: `IDENTITY="Apple Development" app/build.sh`.
 
-`uv run room/export.py cr7 sbs lbs` builds the rooms the app downloads as `room/out/<room>.zip` and prints their SHA-256. They are published as the `rooms-1` release, and `app/Room.swift` holds each one's SHA-256; a changed room goes out as a new release with the new digests.
+`uv run room/export.py cr7 sbs lbs` builds the rooms the app downloads as `room/out/<room>.zip` and prints their SHA-256. They are published as the `rooms-1` release, and `app/Sources/Rendering/Room.swift` holds each one's SHA-256; a changed room goes out as a new release with the new digests.
 
-`uv run separation/export.py path/to/music.wav` builds the AI surround model. It is published once, as its own release, and the app downloads it from there; `app/VocalSeparator.swift` holds its address and SHA-256.
+`uv run separation/export.py path/to/music.wav` builds the AI surround model. It is published once, as its own release, and the app downloads it from there; `app/Sources/Effects/VocalSeparator.swift` holds its address and SHA-256.
 
 ## Changes
 
 - Commits and pull request titles follow [Conventional Commits](https://www.conventionalcommits.org): `feat`, `fix`, `perf`, `security`, `revert`, `deps`, `docs`, `refactor`, `test`, `build`, `ci` or `chore`.
-- Interface text lives in `app/en.lproj/Localizable.strings`, never in the code.
+- Interface text lives in `app/Resources/en.lproj/Localizable.strings`, never in the code.
 - A pull request describes the change, its risks and how it was verified, with screenshots for interface changes.
 
 ## Releases

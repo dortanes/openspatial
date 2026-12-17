@@ -20,7 +20,7 @@ ditto build/OpenSpatial.app "$app"
 codesign --force --options runtime --timestamp --sign "$identity" "$app/Contents/Resources/OpenSpatial.driver"
 codesign --force --options runtime --timestamp --entitlements ../safari/Extension.entitlements --sign "$identity" \
   "$app/Contents/PlugIns/Safari.appex"
-codesign --force --options runtime --timestamp --entitlements OpenSpatial.entitlements --sign "$identity" "$app"
+codesign --force --options runtime --timestamp --entitlements Resources/OpenSpatial.entitlements --sign "$identity" "$app"
 codesign --verify --deep --strict "$app"
 
 notarize() {

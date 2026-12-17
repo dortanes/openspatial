@@ -11,7 +11,7 @@ from straight ahead; the room rotates with the source, so reflections are approx
 [azimuth][ear][tap]. A room longer than the ring keeps the rest in <room>_tails.f16, [tail][ear][tap], one tail
 for a loudspeaker at each of TAIL_AZIMUTHS, which the app holds still as the head turns. <room>.json gives the
 sizes. Rooms inside the app go to app/brir; the others go to room/out as <room>.zip for the rooms release,
-with their SHA-256 printed for app/Room.swift.
+with their SHA-256 printed for app/Sources/Rendering/Room.swift.
 """
 
 import hashlib

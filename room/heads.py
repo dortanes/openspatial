@@ -12,7 +12,7 @@ elevation), and keeps COUNT heads spread as far apart as possible on both. Each 
 azimuths like room/export.py writes: <head> at ear level and <head>_height at the height speakers' elevation, both
 equalized and leveled by the head's own ear-level pair at ±30°, as the bundled "free" ring is. The measured grid is
 5° or coarser, so each degree is interpolated between its two neighbours with their delays aligned. Each head goes
-to out/heads/<head>.zip, with its SHA-256, width and notch printed for app/Head.swift.
+to out/heads/<head>.zip, with its SHA-256, width and notch printed for app/Sources/Rendering/Head.swift.
 """
 
 import hashlib
