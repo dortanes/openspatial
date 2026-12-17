@@ -50,8 +50,6 @@ FREE = "HRIR_CIRC360.sofa"
 SPHERE = "HRIR_FULL2DEG.sofa"
 # Elevation of the height speakers, as Dolby recommends for the top front and top rear pairs of 7.1.4.
 HEIGHT_ELEVATION = 45
-# Azimuths of the top front pair, whose responses set the height ring's loudness and tone.
-HEIGHT_PAIR = 45
 
 
 def load(path):
@@ -117,7 +115,7 @@ def free_ring():
 
 def height_ring():
     """Anechoic responses of the dummy head at every azimuth on the measured elevation nearest
-    HEIGHT_ELEVATION, and the top front pair."""
+    HEIGHT_ELEVATION."""
     path = render.ROOT / "sofa" / SPHERE
     render.fetch([path])
     sofa = sofar.read_sofa(str(path), verbose=False)
@@ -130,8 +128,7 @@ def height_ring():
     # SOFA azimuths run counterclockwise; the ring runs clockwise.
     azimuths = positions[row, 0]
     nearest = [row[int(np.argmin(np.abs((azimuths + a + 180) % 360 - 180)))] for a in range(RING_SIZE)]
-    ring = irs[nearest]
-    return ring, np.stack([ring[RING_SIZE - HEIGHT_PAIR], ring[HEIGHT_PAIR]])
+    return irs[nearest]
 
 
 def equalize(ring, pair, seconds):
@@ -179,8 +176,11 @@ def main():
     names = sys.argv[1:] or ["free", "height", *ROOMS]
     for name in names:
         if name == "height":
-            ring, pair = height_ring()
-            write(name, equalize(ring, pair, None), BUNDLED)
+            # Equalized as the ear-level ring is: flattening the height ring on its own pair would strip the
+            # coloration of sound from above, which is what places it above.
+            ring = height_ring()
+            _, ear_level_pair = free_ring()
+            write(name, equalize(ring, ear_level_pair, None), BUNDLED)
             continue
         if name == "free":
             ring, pair = free_ring()
