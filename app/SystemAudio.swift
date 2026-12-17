@@ -272,6 +272,7 @@ final class SystemCapture: BlockSource {
     /// Worker only: moves every speaker's bass into the subwoofer.
     private let crossover = BassCrossover()
     private let stabilizer = Stabilizer()
+    private let voiceBooster = VoiceBooster()
     private let sounds = SoundSources()
 
     /// The sounds that stand out in the input and where they come from.
@@ -331,6 +332,10 @@ final class SystemCapture: BlockSource {
 
     func setStabilizer(_ on: Bool) {
         stabilizer.setEnabled(on)
+    }
+
+    func setVoiceBooster(enabled: Bool, automatic: Bool, decibels: Double) {
+        voiceBooster.set(enabled: enabled, automatic: automatic, decibels: decibels)
     }
 
     func setSolo(_ speaker: Int?) {
@@ -540,6 +545,8 @@ final class SystemCapture: BlockSource {
             }
         }
         crossover.process(planes)
+        // After the crossover, so the center's bass, such as a kick drum in upmixed stereo, isn't raised with the voice.
+        voiceBooster.process(planes, sources: sources, frames: block)
         meter(planes, sources: sources, frames: block)
         let soloed = solo.load(ordering: .relaxed)
         let silenced = muted.load(ordering: .relaxed)

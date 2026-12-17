@@ -68,6 +68,9 @@ final class Model: ObservableObject {
     /// Boost in decibels for when the system volume at its top isn't loud enough.
     @Published var gain: Double { didSet { audio.setGain(gain); save() } }
     @Published var stabilizer: Bool { didSet { audio.setStabilizer(stabilizer); save() } }
+    @Published var voiceBooster: Bool { didSet { applyVoiceBooster(); save() } }
+    @Published var voiceBoostAutomatic: Bool { didSet { applyVoiceBooster(); save() } }
+    @Published var voiceBoost: Double { didSet { applyVoiceBooster(); save() } }
     @Published var limiter: Bool { didSet { audio.setLimiter(limiter); save() } }
     /// Feeds speakers system audio leaves silent: stereo spreads to all seven, 5.1 gains the back pair.
     @Published var fillSpeakers: Bool { didSet { audio.setFill(fillSpeakers); save() } }
@@ -170,6 +173,9 @@ final class Model: ObservableObject {
         lowerBand = saved.lowerBand
         gain = saved.gain
         stabilizer = saved.stabilizer
+        voiceBooster = saved.voiceBooster
+        voiceBoostAutomatic = saved.voiceBoostAutomatic
+        voiceBoost = saved.voiceBoost
         limiter = saved.limiter
         fillSpeakers = saved.fillSpeakers
         separateStems = saved.separateStems
@@ -200,6 +206,7 @@ final class Model: ObservableObject {
         audio.setBand(1, lowerBand)
         audio.setGain(gain)
         audio.setStabilizer(stabilizer)
+        applyVoiceBooster()
         audio.setLimiter(limiter)
         audio.setFill(fillSpeakers)
         audio.setSpeakerLevels(speakerLevels)
@@ -302,6 +309,9 @@ final class Model: ObservableObject {
         preferences.lowerBand = lowerBand
         preferences.gain = gain
         preferences.stabilizer = stabilizer
+        preferences.voiceBooster = voiceBooster
+        preferences.voiceBoostAutomatic = voiceBoostAutomatic
+        preferences.voiceBoost = voiceBoost
         preferences.limiter = limiter
         preferences.fillSpeakers = fillSpeakers
         preferences.separateStems = separateStems
@@ -551,6 +561,10 @@ final class Model: ObservableObject {
             frameCount = 0
             rateWindowStart = Date()
         }
+    }
+
+    private func applyVoiceBooster() {
+        audio.setVoiceBooster(enabled: voiceBooster, automatic: voiceBoostAutomatic, decibels: voiceBoost)
     }
 
     private func applyOrientation() {

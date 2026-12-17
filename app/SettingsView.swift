@@ -149,15 +149,33 @@ private struct SoundPane: View {
                 .disabled(model.room == .none)
             }
             Section("settings.effects") {
+                Toggle(isOn: $model.stabilizer) {
+                    Text("settings.effects.stabilizer")
+                    Text("settings.effects.stabilizer.detail")
+                }
+                Toggle(isOn: $model.voiceBooster) {
+                    Text("settings.effects.voiceBooster")
+                    Text("settings.effects.voiceBooster.detail")
+                }
+                if model.voiceBooster {
+                    Picker("settings.effects.voiceBooster.level", selection: $model.voiceBoostAutomatic) {
+                        Text("settings.effects.voiceBooster.automatic").tag(true)
+                        Text("settings.effects.voiceBooster.manual").tag(false)
+                    }
+                    .pickerStyle(.segmented)
+                    if !model.voiceBoostAutomatic {
+                        LabeledContent("settings.effects.voiceBooster.boost \(model.voiceBoost, specifier: "%+.1f")") {
+                            Slider(value: $model.voiceBoost, in: 0...12, step: 0.5)
+                        }
+                    }
+                }
+            }
+            Section("settings.loudness") {
                 LabeledContent {
                     Slider(value: $model.gain, in: 0...12, step: 0.5)
                 } label: {
                     Text("settings.effects.gain \(model.gain, specifier: "%+.1f")")
                     Text("settings.effects.gain.detail")
-                }
-                Toggle(isOn: $model.stabilizer) {
-                    Text("settings.effects.stabilizer")
-                    Text("settings.effects.stabilizer.detail")
                 }
                 Toggle(isOn: $model.limiter) {
                     Text("settings.effects.limiter")

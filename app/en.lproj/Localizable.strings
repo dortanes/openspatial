@@ -74,6 +74,13 @@
 "settings.effects.gain.detail" = "Makes everything louder when the system volume at its top isn't enough.";
 "settings.effects.stabilizer" = "Stabilizer";
 "settings.effects.stabilizer.detail" = "Keeps loudness even: quiet passages come up, loud ones come down.";
+"settings.effects.voiceBooster" = "Voice Booster";
+"settings.effects.voiceBooster.detail" = "Brings voices and vocals forward when the music or effects drown them out. Stereo needs Fill empty speakers on.";
+"settings.effects.voiceBooster.level" = "Level";
+"settings.effects.voiceBooster.automatic" = "Automatic";
+"settings.effects.voiceBooster.manual" = "Manual";
+"settings.effects.voiceBooster.boost %+.1f" = "Voice %+.1f dB";
+"settings.loudness" = "Loudness";
 "settings.effects.limiter" = "Limiter";
 "settings.effects.limiter.detail" = "Holds peaks below distortion, which matters most with a boost.";
 "settings.tone" = "Tone";

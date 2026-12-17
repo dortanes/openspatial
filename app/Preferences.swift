@@ -14,6 +14,11 @@ struct Preferences: Codable {
     var lowerBand = EQBand(frequency: 400, gain: 0)
     var gain = 0.0
     var stabilizer = false
+    var voiceBooster = false
+    /// Whether the voice booster finds its own level instead of `voiceBoost`.
+    var voiceBoostAutomatic = true
+    /// Decibels added to the center speaker, which carries the voice, when set by hand.
+    var voiceBoost = 6.0
     var limiter = true
     var fillSpeakers = true
     /// Off until the listener asks for it, because it downloads a model.
@@ -49,6 +54,9 @@ struct Preferences: Codable {
         lowerBand = try values.decodeIfPresent(EQBand.self, forKey: .lowerBand) ?? defaults.lowerBand
         gain = try values.decodeIfPresent(Double.self, forKey: .gain) ?? defaults.gain
         stabilizer = try values.decodeIfPresent(Bool.self, forKey: .stabilizer) ?? defaults.stabilizer
+        voiceBooster = try values.decodeIfPresent(Bool.self, forKey: .voiceBooster) ?? defaults.voiceBooster
+        voiceBoostAutomatic = try values.decodeIfPresent(Bool.self, forKey: .voiceBoostAutomatic) ?? defaults.voiceBoostAutomatic
+        voiceBoost = try values.decodeIfPresent(Double.self, forKey: .voiceBoost) ?? defaults.voiceBoost
         limiter = try values.decodeIfPresent(Bool.self, forKey: .limiter) ?? defaults.limiter
         fillSpeakers = try values.decodeIfPresent(Bool.self, forKey: .fillSpeakers) ?? defaults.fillSpeakers
         separateStems = try values.decodeIfPresent(Bool.self, forKey: .separateStems) ?? defaults.separateStems

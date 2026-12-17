@@ -183,6 +183,10 @@ final class SpatialAudio {
         capture.setStabilizer(on)
     }
 
+    func setVoiceBooster(enabled: Bool, automatic: Bool, decibels: Double) {
+        capture.setVoiceBooster(enabled: enabled, automatic: automatic, decibels: decibels)
+    }
+
     func setLimiter(_ on: Bool) {
         limiter.bypass = !on
     }
