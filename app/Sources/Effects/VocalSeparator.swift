@@ -336,8 +336,8 @@ final class VocalSeparator {
     }
 
     deinit {
-        // A run in flight holds the window copy and the queue-only buffers.
-        queue.sync {}
+        // A run in flight holds the separator, so none is running here; the last release can come from the end
+        // of a run, on `queue` itself, where waiting for the queue would trap.
         for pointer in [stems, incoming, history, snapshot, regionVocals, current, tail] {
             pointer.deallocate()
         }
