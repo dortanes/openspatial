@@ -470,7 +470,9 @@ struct VocalGate {
     private static let ratio: Float = 3
     /// The deepest attenuation, in dB.
     private static let range: Float = -24
-    /// A mix power under which everything counts as quiet: -50 dBFS, so model noise in silence stays shut.
+    /// A mix power under which the gate shuts completely: -50 dBFS. After a pause the model, still normalising by
+    /// the music earlier in its window, put noise 59 dB below full scale into silence; `range` left it at -83 dB,
+    /// in antiphase between the center and the rest, fading over the 7.8 s window.
     private static let floor: Float = 1e-5
     /// Powers follow over 30 ms; the gain opens within 5 ms and closes over 150 ms, at 44.1 kHz.
     private static let follow = 1 - exp(-1 / Float(0.030 * VocalModel.sampleRate))
@@ -492,7 +494,7 @@ struct VocalGate {
             vocalsPower += (left * left + right * right - vocalsPower) * Self.follow
             mixPower += (mixLeft * mixLeft + mixRight * mixRight - mixPower) * Self.follow
             let share = 10 * log10((vocalsPower + 1e-20) / (mixPower + Self.floor))
-            let target = pow(10, max(Self.range, min(0, (share - Self.threshold) * (Self.ratio - 1))) / 20)
+            let target = mixPower < Self.floor ? 0 : pow(10, max(Self.range, min(0, (share - Self.threshold) * (Self.ratio - 1))) / 20)
             gain += (target - gain) * (target > gain ? Self.open : Self.close)
             vocals.0[i] = left * gain
             vocals.1[i] = right * gain
